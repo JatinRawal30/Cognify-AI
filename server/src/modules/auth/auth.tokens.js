@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 import { randomUUID } from 'node:crypto';
 import config from '../../config/index.js';
 import { redis } from '../../shared/redis/client.js';
-import { AppError } from '../../shared/errors/AppError.js';
+import { UnauthorizedError } from '../../shared/errors/AppError.js';
 
 const { accessSecret, refreshSecret, accessTtlSec, refreshTtlSec } = config.jwt;
 
@@ -28,7 +28,7 @@ function verifyRefreshJwt(token, options) {
     try {
         return jwt.verify(token, refreshSecret, options);
     } catch {
-        throw new AppError(401, 'Session expired, please log in again', 'REFRESH_INVALID');
+        throw new UnauthorizedError('Session expired, please log in again', 'REFRESH_INVALID');
     }
 }
 
@@ -39,7 +39,7 @@ export async function consumeRefreshToken(token) {
     if (deleted === 0) {
         // valid token that was already used -> probably stolen, kill every session
         await revokeAllRefreshTokens(userId);
-        throw new AppError(401, 'Session expired, please log in again', 'REFRESH_REUSED');
+        throw new UnauthorizedError('Session expired, please log in again', 'REFRESH_REUSED');
     }
     return userId;
 }

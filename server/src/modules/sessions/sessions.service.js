@@ -1,1 +1,112 @@
-// createSession, applyTelemetry, endSession: logic over store + model
+import { randomUUID } from 'crypto';
+import mongoose from 'mongoose';
+import config from '../../config/index.js';
+import { BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../shared/errors/AppError.js';
+import { getQuestionById } from '../questions/index.js';
+import { getUserById } from '../users/index.js';
+import { Session } from './sessions.model.js';
+import { createSessionState, getSessionState, deleteSessionState } from './sessions.store.js';
+import { createTimer, clearTimer } from './sessions.timer.js';
+import { bufferTelemetry, flushSession } from './sessions.writeBuffer.js';
+
+// onTick/onTimeout come from the socket layer so this file never touches socket.io
+export async function startSession({ userId, questionId, language, onTick, onTimeout }) {
+    if (!mongoose.isValidObjectId(questionId)) throw new BadRequestError('Invalid question id', 'INVALID_ID');
+
+    const [user, question] = await Promise.all([getUserById(userId), getQuestionById(questionId)]);
+    if (!user) throw new UnauthorizedError('User no longer exists', 'USER_GONE');
+    if (!question) throw new NotFoundError('Question not found', 'QUESTION_NOT_FOUND');
+
+    const initialCode = question.canonicalSkeleton?.[language];
+    if (!initialCode) throw new BadRequestError(`No ${language} version of this question`, 'LANGUAGE_UNSUPPORTED');
+
+    const state = createSessionState({
+        sessionId: randomUUID(),
+        userId: String(user._id),
+        questionId: String(question._id),
+        language,
+        difficulty: question.difficulty.label,
+        initialCode,
+        timeLimit: config.sessionTimeLimitMs,
+    });
+
+    try {
+        await Session.create({
+            sessionId: state.sessionId,
+            userId: user._id,
+            questionId: question._id,
+            language,
+            difficulty: state.difficulty,
+            initialCode,
+            startTime: state.startTime,
+            timeLimit: state.timeLimit,
+            candidate: { name: user.name, email: user.email }, // snapshot, survives a later profile edit
+        });
+    } catch (err) {
+        deleteSessionState(state.sessionId);
+        throw err;
+    }
+
+    createTimer(state.sessionId, { startTime: state.startTime, timeLimit: state.timeLimit, onTick, onTimeout });
+    return { state, question };
+}
+
+// every socket event after start-session goes through this, so nobody can touch another user's session
+export function getOwnedSession(sessionId, userId) {
+    const state = getSessionState(sessionId);
+    if (!state || state.status !== 'active') throw new NotFoundError('Session not found or already ended', 'SESSION_NOT_FOUND');
+    if (state.userId !== userId) throw new ForbiddenError();
+    return state;
+}
+
+// payload is validated by the socket layer before it gets here
+export function applyTelemetry(state, { code, edits = [], pastes = [], lineUpdates = [], tabEvents = [] }) {
+    if (code !== undefined) state.currentCode = code;
+
+    for (const { line, ...version } of lineUpdates) {
+        if (!state.lineHistory.has(line)) state.lineHistory.set(line, []);
+        state.lineHistory.get(line).push(version);
+    }
+
+    state.pasteCount += pastes.length;
+
+    for (const tab of tabEvents) {
+        state.tabEvents.push(tab);
+        if (tab.type === 'TAB_AWAY') {
+            state.tabAwayCount++;
+            state.lastTabAwayTs = tab.timestamp;
+        } else {
+            state.tabAwayTotalMs += tab.durationMs ?? 0;
+            state.lastTabAwayTs = null;
+        }
+    }
+
+    bufferTelemetry(state.sessionId, {
+        events: [
+            ...edits.map(({ timestamp, ...payload }) => ({ timestamp, type: 'EDIT', payload })),
+            ...pastes.map(({ timestamp, ...payload }) => ({ timestamp, type: 'PASTE', payload })),
+        ],
+        lineVersions: lineUpdates,
+        tabEvents,
+    });
+}
+
+// safe to call twice (submit racing the timeout): only the first call does anything
+export async function endSession(sessionId, status) {
+    const state = getSessionState(sessionId);
+    if (!state || state.status !== 'active') return null;
+
+    state.status = status;
+    state.endTime = Date.now();
+    clearTimer(sessionId);
+
+    await flushSession(sessionId);
+    try {
+        await Session.updateOne({ sessionId }, { $set: { status, endTime: state.endTime } });
+    } catch (err) {
+        console.error(`could not save end of session ${sessionId}:`, err.message);
+    }
+
+    deleteSessionState(sessionId);
+    return state;
+}

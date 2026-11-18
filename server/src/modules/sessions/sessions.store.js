@@ -1,1 +1,56 @@
-// in-memory session state Map: source of truth during an interview (LLD 2)
+// in-memory session state, source of truth during an interview (LLD 2). Mongo catches up via the write buffer.
+// shortcut: lost on restart and not shared across instances, move to Redis if we run more than one server
+const sessions = new Map();
+
+export function createSessionState({ sessionId, userId, questionId, language, difficulty, initialCode, timeLimit }) {
+    const state = {
+        sessionId,
+        userId,
+        questionId,
+        language,
+        difficulty,
+        initialCode,
+        currentCode: initialCode,
+        startTime: Date.now(),
+        endTime: null,
+        timeLimit,
+        status: 'active', // active | submitted | timeout | abandoned
+
+        lineHistory: new Map(), // line number -> versions
+        tabEvents: [],
+        submissions: [],
+
+        failureStreak: 0,
+        lastRunError: null,
+        lastRunTestResults: null,
+
+        pasteCount: 0,
+        tabAwayCount: 0,
+        tabAwayTotalMs: 0,
+        lastTabAwayTs: null,
+
+        snapshotCount: 0,
+        helpLevel: 0, // 0-3
+        struggleScore: 0, // 0-100
+
+        messageCount: 0,
+        lastMessageTs: null,
+        injectionCooldownUntil: null,
+
+        pendingProactiveGuidance: false, // set by the snapshot loop, consumed by the socket handler
+    };
+    sessions.set(sessionId, state);
+    return state;
+}
+
+export function getSessionState(sessionId) {
+    return sessions.get(sessionId);
+}
+
+export function deleteSessionState(sessionId) {
+    sessions.delete(sessionId);
+}
+
+export function getActiveSessions() {
+    return [...sessions.values()].filter((s) => s.status === 'active');
+}

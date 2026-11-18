@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { BadRequestError, NotFoundError } from '../../shared/errors/AppError.js';
 import * as questionsService from './questions.service.js';
 
 export async function list(req, res) {
@@ -8,14 +9,10 @@ export async function list(req, res) {
 
 export async function getById(req, res) {
     const { id } = req.params;
-    if (!mongoose.isValidObjectId(id)) {
-        return res.status(400).json({ error: 'Invalid question id' });
-    }
+    if (!mongoose.isValidObjectId(id)) throw new BadRequestError('Invalid question id', 'INVALID_ID');
 
     const question = await questionsService.getQuestionById(id);
-    if (!question) {
-        return res.status(404).json({ error: 'Question not found' });
-    }
+    if (!question) throw new NotFoundError('Question not found', 'QUESTION_NOT_FOUND');
 
     res.json(question);
 }

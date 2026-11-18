@@ -1,1 +1,3 @@
-// sessions public API: getSession, endSession, … (other modules import only from here)
+export { registerSessionSocketHandlers } from './sessions.socket.js';
+export { startWriteBufferFlusher } from './sessions.writeBuffer.js';
+// TODO: getSession, endSession

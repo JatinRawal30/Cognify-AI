@@ -2,9 +2,9 @@ import { Server } from 'socket.io';
 import { parseCookie } from 'cookie';
 import config from './config/index.js';
 import { verifyAccessToken, ACCESS_COOKIE } from './modules/auth/index.js';
-import { registerSessionSocketHandlers } from './modules/sessions/sessions.socket.js';
-import { registerExecutionSocketHandlers } from './modules/execution/execution.socket.js';
-import { registerInterviewerSocketHandlers } from './modules/interviewer/interviewer.socket.js';
+import { registerSessionSocketHandlers } from './modules/sessions/index.js';
+import { registerExecutionSocketHandlers } from './modules/execution/index.js';
+import { registerInterviewerSocketHandlers } from './modules/interviewer/index.js';
 
 // runs once per connection on the handshake, so events don't need to re-check the token
 function authenticateSocket(socket, next) {

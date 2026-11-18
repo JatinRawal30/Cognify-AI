@@ -4,6 +4,7 @@ import { initSocket } from './src/socket.js';
 import config from './src/config/index.js';
 import { connectDB } from './src/shared/db/connection.js';
 import { connectRedis } from './src/shared/redis/client.js';
+import { startWriteBufferFlusher } from './src/modules/sessions/index.js';
 
 // socket.io needs the raw http server, not the express app
 const httpServer = createServer(app);
@@ -22,6 +23,7 @@ async function startServer() {
         console.error('Redis connection failed:', err.message);
         process.exit(1);
     }
+    startWriteBufferFlusher();
     httpServer.listen(config.port, () => console.log(`Server running on http://localhost:${config.port}`));
 }
 

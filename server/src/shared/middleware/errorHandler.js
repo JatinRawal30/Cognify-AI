@@ -1,8 +1,12 @@
 export function errorHandler(err, req, res, next) {
     const status = err.status || err.statusCode || 500;
-    if (status >= 500) console.error(err);
+    if (status >= 500) {
+        console.error(err);
+        return res.status(status).json({ error: 'Something went wrong' });
+    }
     res.status(status).json({
-        error: status >= 500 ? 'Something went wrong' : err.message,
-        ...(err.code && status < 500 && { code: err.code }),
+        error: err.message,
+        ...(err.code && { code: err.code }),
+        ...(err.details && { details: err.details }),
     });
 }
