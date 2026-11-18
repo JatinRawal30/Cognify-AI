@@ -1,0 +1,102 @@
+import mongoose from 'mongoose';
+
+const { Mixed, ObjectId } = mongoose.Schema.Types;
+
+const lineVersionSchema = new mongoose.Schema({
+    timestamp: Number,
+    content: String,
+    metrics: { // only on LINE_METRICS events
+        activeMs: Number,
+        idleMs: Number,
+        delayMs: Number,
+        delayOutlier: Boolean,
+        churnRatio: Number,
+        churnAdded: Number,
+        churnDeleted: Number,
+        undoCount: Number,
+        redoCount: Number,
+        keystrokeRate: Number,
+        idleFlag: Boolean,
+    },
+}, { _id: false });
+
+const testResultSchema = new mongoose.Schema({
+    testId: String,       // "public-0", "hidden-2"
+    passed: Boolean,
+    input: Mixed,
+    expected: Mixed,
+    actual: Mixed,        // null for hidden tests
+    executionTime: Number,
+}, { _id: false });
+
+const submissionSchema = new mongoose.Schema({
+    code: String,
+    output: String,
+    error: String,
+    testResults: [testResultSchema],
+    isSubmission: Boolean,
+    timestamp: Number,
+}, { _id: false });
+
+// one document per interview
+const sessionSchema = new mongoose.Schema({
+    sessionId: { type: String, required: true, unique: true }, // uuid
+    userId: { type: ObjectId, ref: 'User', required: true, index: true },
+    questionId: { type: ObjectId, ref: 'Question', required: true },
+    language: { type: String, enum: ['python', 'javascript', 'java', 'c', 'cpp'], required: true },
+    difficulty: { type: String, enum: ['easy', 'medium', 'hard'] },
+    initialCode: String,
+    startTime: { type: Number, required: true }, // epoch ms
+    endTime: Number,
+    timeLimit: { type: Number, required: true }, // ms
+    status: {
+        type: String,
+        enum: ['active', 'submitted', 'timeout', 'abandoned'],
+        default: 'active',
+    },
+
+    candidate: {
+        name: { type: String, required: true, trim: true },
+        email: { type: String, required: true, trim: true, lowercase: true },
+    },
+
+    // raw keystrokes, used for replay
+    events: [{
+        _id: false,
+        timestamp: Number, // ms since startTime
+        type: { type: String, enum: ['EDIT', 'PASTE'] },
+        payload: Mixed,
+    }],
+
+    // line number -> versions of that line
+    lineHistory: { type: Map, of: [lineVersionSchema], default: {} },
+
+    tabEvents: [{
+        _id: false,
+        timestamp: Number,
+        type: { type: String, enum: ['TAB_AWAY', 'TAB_RETURN'] },
+        durationMs: Number,
+    }],
+
+    allSubmissions: [submissionSchema],
+
+    finalResults: {
+        publicPassed: Number,
+        publicTotal: Number,
+        hiddenPassed: Number,
+        hiddenTotal: Number,
+        allPassed: Boolean,
+    },
+
+    interviewSummary: {
+        summary: String,
+        strengths: [String],
+        weaknesses: [String],
+        rating: { type: String, enum: ['Strong Pass', 'Pass', 'Borderline', 'Fail'] },
+        generatedAt: Date,
+    },
+
+    meta: Mixed,
+}, { timestamps: true, collection: 'sessions' });
+
+export const Session = mongoose.model('Session', sessionSchema);

@@ -1,0 +1,142 @@
+[
+  {
+    "title": "Two Sum",
+    "fullQuestion": "Given an array of integers nums and an integer target, return the indices of the two numbers such that they add up to target. You may assume that each input would have exactly one solution, and you may not use the same element twice. You can return the answer in any order.",
+    "shortDescription": "Find two numbers in an array that sum up to a specific target.",
+    "difficulty": {
+      "numeric": 2,
+      "label": "easy"
+    },
+    "concepts": [
+      "array",
+      "hashing"
+    ],
+    "canonicalSkeleton": {
+      "python": "def two_sum(nums, target):\n    # Write your solution here\n    pass",
+      "javascript": "function twoSum(nums, target) {\n    // Write your solution here\n}",
+      "java": "import java.util.*;\n\nclass Solution {\n    public int[] twoSum(int[] nums, int target) {\n        // Write your solution here\n        return new int[]{};\n    }\n}\n",
+      "c": "#include <stdio.h>\n#include <stdlib.h>\n\nint* twoSum(int* nums, int numsSize, int target, int* returnSize) {\n    // Write your solution here\n    *returnSize = 0;\n    return NULL;\n}",
+      "cpp": "#include <iostream>\n#include <vector>\n#include <unordered_map>\nusing namespace std;\n\nclass Solution {\npublic:\n    vector<int> twoSum(vector<int>& nums, int target) {\n        // Write your solution here\n        return {};\n    }\n};"
+    },
+    "functionName": {
+      "python": "two_sum",
+      "javascript": "twoSum",
+      "java": "twoSum",
+      "c": "twoSum",
+      "cpp": "twoSum"
+    },
+    "testHarness": {
+      "python": "import json, sys\n_tests = json.loads(sys.stdin.read())\n_results = []\nfor _t in _tests:\n    try:\n        import time as _time\n        _s = _time.time()\n        _out = two_sum(_t['nums'], _t['target'])\n        _results.append({'output': _out, 'error': None, 'time_ms': round((_time.time() - _s) * 1000)})\n    except Exception as _e:\n        _results.append({'output': None, 'error': str(_e), 'time_ms': 0})\nprint(json.dumps(_results))",
+      "javascript": "const fs = require('fs');\nconst input = fs.readFileSync('/dev/stdin', 'utf8');\nconst tests = JSON.parse(input);\nconst results = tests.map(t => {\n  try {\n    const start = Date.now();\n    const out = twoSum(t.nums, t.target);\n    return { output: out, error: null, time_ms: Date.now() - start };\n  } catch (e) {\n    return { output: null, error: e.message, time_ms: 0 };\n  }\n});\nconsole.log(JSON.stringify(results));",
+      "java": "// ---- test harness ----\npublic class Main {\n    // reads stdin JSON: [{\"nums\":[...],\"target\":n}, ...] (tests have no nested objects)\n    private static String esc(String s) {\n        return s == null ? \"\" : s.replace(\"\\\\\", \"\\\\\\\\\").replace(\"\\\"\", \"\\\\\\\"\").replace(\"\\n\", \"\\\\n\");\n    }\n\n    public static void main(String[] args) throws Exception {\n        String in = new String(System.in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);\n        StringBuilder sb = new StringBuilder(\"[\");\n        int p = 0; boolean first = true;\n        while ((p = in.indexOf('{', p)) != -1) {\n            int end = in.indexOf('}', p);\n            String t = in.substring(p, end);\n            int a = t.indexOf('[', t.indexOf(\"\\\"nums\\\"\")), b = t.indexOf(']', a);\n            String body = t.substring(a + 1, b).trim();\n            int[] nums = body.isEmpty() ? new int[0]\n                : java.util.Arrays.stream(body.split(\",\")).mapToInt(x -> Integer.parseInt(x.trim())).toArray();\n            String rest = t.substring(t.indexOf(':', t.indexOf(\"\\\"target\\\"\")) + 1).trim();\n            int target = Integer.parseInt(rest.split(\"[,}\\\\s]\")[0]);\n            sb.append(first ? \"\" : \",\").append(\"{\");\n            try {\n                long s = System.nanoTime();\n                int[] out = new Solution().twoSum(nums, target);\n                long ms = (System.nanoTime() - s) / 1_000_000;\n                sb.append(\"\\\"output\\\":[\");\n                for (int i = 0; out != null && i < out.length; i++) sb.append(i > 0 ? \",\" : \"\").append(out[i]);\n                sb.append(\"],\\\"error\\\":null,\\\"time_ms\\\":\").append(ms);\n            } catch (Exception e) {\n                sb.append(\"\\\"output\\\":null,\\\"error\\\":\\\"\").append(esc(e.toString())).append(\"\\\",\\\"time_ms\\\":0\");\n            }\n            sb.append(\"}\"); first = false; p = end + 1;\n        }\n        System.out.println(sb.append(\"]\"));\n    }\n}\n",
+      "c": "/* ---- test harness ---- */\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <time.h>\n\n/* reads stdin JSON: [{\"nums\":[...],\"target\":n}, ...] (tests have no nested objects) */\nstatic char *_read_all(void) {\n    size_t cap = 4096, len = 0; char *buf = malloc(cap); int ch;\n    while ((ch = getchar()) != EOF) { if (len + 1 >= cap) buf = realloc(buf, cap *= 2); buf[len++] = (char)ch; }\n    buf[len] = '\\0'; return buf;\n}\n\nint main(void) {\n    char *in = _read_all(), *p = in; int first = 1;\n    printf(\"[\");\n    while ((p = strchr(p, '{')) != NULL) {\n        char *end = strchr(p, '}'); *end = '\\0';\n        char *np = strchr(strstr(p, \"\\\"nums\\\"\"), '[') + 1, *tp = strchr(strstr(p, \"\\\"target\\\"\"), ':') + 1;\n        int cap = 16, n = 0; int *nums = malloc(cap * sizeof(int));\n        while (*np && *np != ']') {\n            char *q; long v = strtol(np, &q, 10);\n            if (q == np) { np++; continue; }\n            if (n == cap) nums = realloc(nums, (cap *= 2) * sizeof(int));\n            nums[n++] = (int)v; np = q;\n        }\n        int target = (int)strtol(tp, NULL, 10), rs = 0;\n        clock_t s = clock();\n        int *out = twoSum(nums, n, target, &rs);\n        long ms = (long)((clock() - s) * 1000 / CLOCKS_PER_SEC);\n        printf(\"%s{\\\"output\\\":[\", first ? \"\" : \",\");\n        for (int i = 0; i < rs && out; i++) printf(\"%s%d\", i ? \",\" : \"\", out[i]);\n        printf(\"],\\\"error\\\":null,\\\"time_ms\\\":%ld}\", ms);\n        free(out); free(nums); first = 0; p = end + 1;\n    }\n    printf(\"]\\n\"); free(in); return 0;\n}\n",
+      "cpp": "// ---- test harness ----\n#include <iostream>\n#include <sstream>\n#include <string>\n#include <vector>\n#include <chrono>\n#include <exception>\n\n// reads stdin JSON: [{\"nums\":[...],\"target\":n}, ...] (tests have no nested objects)\nstatic std::string _esc(const std::string &s) {\n    std::string o;\n    for (char c : s) { if (c == '\"' || c == '\\\\') o += '\\\\'; if (c == '\\n') { o += \"\\\\n\"; continue; } o += c; }\n    return o;\n}\n\nint main() {\n    std::stringstream ss; ss << std::cin.rdbuf(); std::string in = ss.str();\n    std::cout << \"[\";\n    size_t p = 0; bool first = true;\n    while ((p = in.find('{', p)) != std::string::npos) {\n        size_t end = in.find('}', p);\n        std::string t = in.substr(p, end - p);\n        size_t a = t.find('[', t.find(\"\\\"nums\\\"\")), b = t.find(']', a);\n        std::vector<int> nums; std::stringstream ns(t.substr(a + 1, b - a - 1)); std::string tok;\n        while (std::getline(ns, tok, ',')) if (tok.find_first_of(\"-0123456789\") != std::string::npos) nums.push_back(std::stoi(tok));\n        int target = std::stoi(t.substr(t.find(':', t.find(\"\\\"target\\\"\")) + 1));\n        std::cout << (first ? \"\" : \",\") << \"{\";\n        try {\n            auto s = std::chrono::steady_clock::now();\n            std::vector<int> out = Solution().twoSum(nums, target);\n            long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - s).count();\n            std::cout << \"\\\"output\\\":[\";\n            for (size_t i = 0; i < out.size(); i++) std::cout << (i ? \",\" : \"\") << out[i];\n            std::cout << \"],\\\"error\\\":null,\\\"time_ms\\\":\" << ms;\n        } catch (const std::exception &e) {\n            std::cout << \"\\\"output\\\":null,\\\"error\\\":\\\"\" << _esc(e.what()) << \"\\\",\\\"time_ms\\\":0\";\n        }\n        std::cout << \"}\"; first = false; p = end + 1;\n    }\n    std::cout << \"]\" << std::endl;\n    return 0;\n}\n"
+    },
+    "publicTests": [
+      {
+        "input": {
+          "nums": [
+            2,
+            7,
+            11,
+            15
+          ],
+          "target": 9
+        },
+        "output": [
+          0,
+          1
+        ]
+      },
+      {
+        "input": {
+          "nums": [
+            3,
+            2,
+            4
+          ],
+          "target": 6
+        },
+        "output": [
+          1,
+          2
+        ]
+      },
+      {
+        "input": {
+          "nums": [
+            3,
+            3
+          ],
+          "target": 6
+        },
+        "output": [
+          0,
+          1
+        ]
+      }
+    ],
+    "hiddenTests": [
+      {
+        "input": {
+          "nums": [
+            -1,
+            -3,
+            5,
+            9
+          ],
+          "target": 4
+        },
+        "output": [
+          0,
+          2
+        ]
+      },
+      {
+        "input": {
+          "nums": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "target": 9
+        },
+        "output": [
+          3,
+          4
+        ]
+      },
+      {
+        "input": {
+          "nums": [
+            0,
+            0
+          ],
+          "target": 0
+        },
+        "output": [
+          0,
+          1
+        ]
+      }
+    ],
+    "hintTemplates": [
+      {
+        "nudge": "What data structure allows O(1) lookups?",
+        "guide": "Consider using a hash map. As you iterate, store each number. For each new number, check if its complement exists in the map.",
+        "direction": "Create an empty dictionary. Loop through the array with enumerate. For each value, compute target - value. Check if that complement is already in your dictionary. If yes, return both indices. If no, store the current value and index."
+      }
+    ],
+    "constraints": {
+      "timeMs": 5000,
+      "memoryMb": 256
+    },
+    "edgeCases": [
+      "Negative numbers",
+      "Duplicate values",
+      "Minimum array size (2 elements)"
+    ]
+  }
+]
