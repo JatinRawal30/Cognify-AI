@@ -10,6 +10,8 @@ const MAX_OUTPUT_BYTES = 1024 * 1024;
 const COMPILE_FAILED_EXIT = 213; // our own marker, set by the shell wrapper below
 const DOCKER_ERROR_EXIT = 125;   // docker couldn't start the container at all
 const KILLED_EXIT = 137;         // SIGKILL: our kill, or the kernel's OOM killer
+// daemon down: the CLI exits 1 (not 125) with one of these, before any candidate code has run
+const DAEMON_DOWN = /failed to connect to the docker API|Cannot connect to the Docker daemon/;
 
 // shortcut: in-process limit, fine for one server. Move to a job queue (BullMQ) when running several.
 const MAX_CONCURRENT = 4;
@@ -99,7 +101,7 @@ function execute(name, dir, cfg, stdin) {
         child.on('close', (exitCode) => {
             clearTimeout(timer);
             const stderr = Buffer.concat(out.stderr).toString('utf8');
-            if (exitCode === DOCKER_ERROR_EXIT && !killedByUs) {
+            if ((exitCode === DOCKER_ERROR_EXIT || DAEMON_DOWN.test(stderr)) && !killedByUs) {
                 return reject(new Error(`docker run failed: ${stderr.trim()}`));
             }
             resolve({
