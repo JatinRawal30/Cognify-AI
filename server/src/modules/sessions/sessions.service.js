@@ -63,9 +63,11 @@ export function getOwnedSession(sessionId, userId) {
 export function applyTelemetry(state, { code, edits = [], pastes = [], lineUpdates = [], tabEvents = [] }) {
     if (code !== undefined) state.currentCode = code;
 
+    // receivedAt is server time, so detection's 3-min window doesn't depend on the browser's clock
+    const receivedAt = Date.now();
     for (const { line, ...version } of lineUpdates) {
         if (!state.lineHistory.has(line)) state.lineHistory.set(line, []);
-        state.lineHistory.get(line).push(version);
+        state.lineHistory.get(line).push({ ...version, receivedAt });
     }
 
     state.pasteCount += pastes.length;

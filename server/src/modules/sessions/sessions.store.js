@@ -37,7 +37,8 @@ export function createSessionState({ sessionId, userId, questionId, language, di
         lastMessageTs: null,
         injectionCooldownUntil: null,
 
-        pendingProactiveGuidance: false, // set by the snapshot loop, consumed by the socket handler
+        lastEscalationAt: null, // detection's 60s cooldown starts here
+        observationUntil: null, // set by the interviewer after a hint, detection holds off until then
     };
     sessions.set(sessionId, state);
     return state;
