@@ -1,1 +1,11 @@
-// in-process EventEmitter: session.ended, intervention.needed, intervention.delivered
+// in-process event bus, so modules can react to each other without importing each other
+import { EventEmitter } from 'events';
+
+export const EVENTS = {
+    INTERVENTION_NEEDED: 'intervention.needed', // detection → interviewer: { sessionId, helpLevel, stuckIndex, reasoning, fallbackUsed }
+};
+
+// captureRejections: a rejected async listener lands on 'error' below instead of crashing the process
+export const bus = new EventEmitter({ captureRejections: true });
+
+bus.on('error', (err) => console.error('event bus listener failed:', err));

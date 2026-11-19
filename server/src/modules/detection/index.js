@@ -1,1 +1,1 @@
-// detection public API: startSnapshotLoop, stopSnapshotLoop
+export { startSnapshotLoop } from './detection.snapshotLoop.js';
