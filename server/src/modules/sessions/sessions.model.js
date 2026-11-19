@@ -26,11 +26,13 @@ const testResultSchema = new mongoose.Schema({
     input: Mixed,
     expected: Mixed,
     actual: Mixed,        // null for hidden tests
+    error: String,        // exception thrown on this test, null for hidden tests
     executionTime: Number,
 }, { _id: false });
 
 const submissionSchema = new mongoose.Schema({
     code: String,
+    status: { type: String, enum: ['ok', 'compile_error', 'runtime_error', 'timeout', 'memory_limit', 'output_limit'] },
     output: String,
     error: String,
     testResults: [testResultSchema],

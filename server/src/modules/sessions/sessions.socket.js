@@ -1,34 +1,13 @@
-import { AppError } from '../../shared/errors/AppError.js';
 import { parseOrThrow } from '../../shared/middleware/validate.js';
+import { safe } from '../../shared/socket/safe.js';
 import { startSession, getOwnedSession, applyTelemetry, endSession } from './sessions.service.js';
 import { remainingMs } from './sessions.timer.js';
 import { startSessionSchema, sessionIdSchema, telemetrySchema } from './sessions.validation.js';
 
-// socket.io has no errorHandler: an uncaught rejection here would crash the process
-function safe(socket, event, handler) {
-    socket.on(event, async (payload) => {
-        try {
-            await handler(payload);
-        } catch (err) {
-            if (err instanceof AppError) {
-                socket.emit('session-error', {
-                    event,
-                    error: err.message,
-                    code: err.code,
-                    ...(err.details && { details: err.details }),
-                });
-            } else {
-                console.error(`socket ${event} failed:`, err);
-                socket.emit('session-error', { event, error: 'Something went wrong' });
-            }
-        }
-    });
-}
-
 export function registerSessionSocketHandlers(socket, io) {
     const userId = socket.data.user.id;
 
-    // LLD 6.1
+    
     safe(socket, 'start-session', async (payload) => {
         const { questionId, language } = parseOrThrow(startSessionSchema, payload);
 
@@ -76,7 +55,7 @@ export function registerSessionSocketHandlers(socket, io) {
         });
     });
 
-    // LLD 6.2. Fires every few seconds, so there is no reply on success.
+    // Fires every few seconds, so there is no reply on success.
     safe(socket, 'telemetry', async (payload) => {
         const { sessionId, ...telemetry } = parseOrThrow(telemetrySchema, payload);
         applyTelemetry(getOwnedSession(sessionId, userId), telemetry);

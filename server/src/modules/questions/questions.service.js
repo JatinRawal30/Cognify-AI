@@ -9,3 +9,8 @@ export function listQuestions() {
 export function getQuestionById(id) {
     return Question.findById(id);
 }
+
+// server-side only: includes hidden tests and harnesses, never send this to the client
+export function getQuestionForGrading(id) {
+    return Question.findById(id).select('+hiddenTests +testHarness');
+}

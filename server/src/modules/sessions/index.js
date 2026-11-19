@@ -1,3 +1,3 @@
 export { registerSessionSocketHandlers } from './sessions.socket.js';
 export { startWriteBufferFlusher } from './sessions.writeBuffer.js';
-// TODO: getSession, endSession
+export { getOwnedSession, recordRun, stopClock, endSession } from './sessions.service.js';

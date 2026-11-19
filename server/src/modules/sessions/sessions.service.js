@@ -91,8 +91,39 @@ export function applyTelemetry(state, { code, edits = [], pastes = [], lineUpdat
     });
 }
 
+// every Run and Submit. Detection reads failureStreak / lastRunError from here.
+export async function recordRun(state, { code, result, isSubmission }) {
+    const submission = {
+        code,
+        status: result.status,
+        output: result.output,
+        error: result.error,
+        testResults: result.testResults,
+        isSubmission,
+        timestamp: Date.now(),
+    };
+
+    state.currentCode = code;
+    state.submissions.push(submission);
+    const allPassed = result.status === 'ok' && result.passed === result.total;
+    state.failureStreak = allPassed ? 0 : state.failureStreak + 1;
+    state.lastRunError = result.error;
+    state.lastRunTestResults = result.testResults;
+
+    try {
+        await Session.updateOne({ sessionId: state.sessionId }, { $push: { allSubmissions: submission } });
+    } catch (err) {
+        console.error(`could not save run for session ${state.sessionId}:`, err.message);
+    }
+}
+
+// submit stops the clock when it's clicked, so the timeout can't fire while hidden tests are grading
+export function stopClock(sessionId) {
+    clearTimer(sessionId);
+}
+
 // safe to call twice (submit racing the timeout): only the first call does anything
-export async function endSession(sessionId, status) {
+export async function endSession(sessionId, status, { finalResults } = {}) {
     const state = getSessionState(sessionId);
     if (!state || state.status !== 'active') return null;
 
@@ -102,7 +133,7 @@ export async function endSession(sessionId, status) {
 
     await flushSession(sessionId);
     try {
-        await Session.updateOne({ sessionId }, { $set: { status, endTime: state.endTime } });
+        await Session.updateOne({ sessionId }, { $set: { status, endTime: state.endTime, ...(finalResults && { finalResults }) } });
     } catch (err) {
         console.error(`could not save end of session ${sessionId}:`, err.message);
     }
