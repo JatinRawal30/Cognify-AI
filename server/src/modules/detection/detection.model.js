@@ -19,6 +19,9 @@ const snapshotSchema = new mongoose.Schema({
         sameLineOscillation: Number,
         delayOutlierFreq: Number,
     },
+    zone: { type: String, enum: ['calm', 'warm', 'breach'] },
+    blockedBy: { type: String, enum: ['grace', 'observation', 'cooldown'] }, // why we held back, if we did
+    helpLevel: Number,
     prompt: String, // null if the SLM wasn't called
     systemPrompt: String,
     response: String,
