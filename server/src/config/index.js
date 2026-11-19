@@ -16,7 +16,13 @@ export default {
         refreshTtlSec: 7 * 24 * 60 * 60,
     },
     bcryptRounds: 11,
-    geminiApiKey: process.env.GEMINI_API_KEY,
+    llm: {
+        apiKey: process.env.GEMINI_API_KEY,
+        // fast = cheap classification (detection), main = interviewer replies. Each is the other's fallback.
+        fastModel: process.env.GEMINI_FAST_MODEL || 'gemini-3.5-flash-lite',
+        mainModel: process.env.GEMINI_MAIN_MODEL || 'gemini-3.5-flash',
+        timeoutMs: 10_000,
+    },
     sessionTimeLimitMs: Number(process.env.SESSION_TIME_LIMIT_MS) || 45 * 60 * 1000,
     observationWindowMs: Number(process.env.OBSERVATION_WINDOW_MS) || 3 * 60 * 1000,
 };
