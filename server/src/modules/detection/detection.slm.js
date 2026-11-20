@@ -51,7 +51,7 @@ ${code}
 </code>`;
 }
 
-// never throws: on any LLM failure it falls back to the heuristic (LLD 10)
+// never throws: on any LLM failure it falls back to the heuristic 
 export async function evaluateWithSlm(state, verdict, now = Date.now()) {
     const prompt = buildSlmPrompt(state, verdict, now);
     const record = { prompt, systemPrompt: SLM_SYSTEM_PROMPT };
@@ -62,7 +62,7 @@ export async function evaluateWithSlm(state, verdict, now = Date.now()) {
         if (!parsed.success) throw new Error(`unexpected SLM reply: ${text.slice(0, 200)}`);
         return { ...record, response: text, shouldCallLlm: parsed.data.stuck, reasoning: parsed.data.reasoning, fallbackUsed: false };
     } catch (err) {
-        // LLD 10: well past the threshold → intervene anyway. In the warm zone → skip this cycle.
+        // well past the threshold → intervene anyway. In the warm zone → skip this cycle.
         const confident = verdict.S > verdict.T + defaults.detection.warmZoneMargin;
         console.error(`SLM failed for session ${state.sessionId}, fallback ${confident ? 'intervene' : 'skip'}:`, err.message);
         return {
