@@ -24,6 +24,8 @@ async function callModel(model, { system, prompt, json, maxOutputTokens, timeout
                 contents: [{ role: 'user', parts: [{ text: prompt }] }],
                 generationConfig: {
                     maxOutputTokens,
+                    // Gemini 3 thinks by default and thinking tokens count toward maxOutputTokens: replies got cut off mid-JSON
+                    thinkingConfig: { thinkingLevel: 'minimal' },
                     ...(json && { responseMimeType: 'application/json' }),
                 },
             }),
