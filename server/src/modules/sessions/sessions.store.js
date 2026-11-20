@@ -36,6 +36,7 @@ export function createSessionState({ sessionId, userId, questionId, language, di
         messageCount: 0,
         lastMessageTs: null,
         injectionCooldownUntil: null,
+        chatHistory: [], // { role: 'candidate' | 'interviewer', text }, the interviewer prompt reads the last few
 
         lastEscalationAt: null, // detection's 60s cooldown starts here
         observationUntil: null, // set by the interviewer after a hint, detection holds off until then
