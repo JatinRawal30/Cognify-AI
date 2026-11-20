@@ -14,3 +14,8 @@ export function getQuestionById(id) {
 export function getQuestionForGrading(id) {
     return Question.findById(id).select('+hiddenTests +testHarness');
 }
+
+// server-side only: hint templates are for the interviewer LLM to rephrase, never sent to the client as-is
+export function getQuestionForInterviewer(id) {
+    return Question.findById(id).select('+hintTemplates').lean();
+}

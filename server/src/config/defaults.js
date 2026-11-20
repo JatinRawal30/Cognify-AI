@@ -33,4 +33,7 @@ export default {
 
         helpLevelBounds: [25, 50, 75], // S below 25 → 0, below 50 → 1, below 75 → 2, else 3
     },
+    interviewer: {
+        observationMs: 3 * 60_000, // after a proactive hint detection holds off this long, so the hint gets a chance to work
+    },
 };

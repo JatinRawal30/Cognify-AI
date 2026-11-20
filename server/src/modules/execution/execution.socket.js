@@ -1,3 +1,4 @@
+import { bus, EVENTS } from '../../shared/events/bus.js';
 import { ConflictError, NotFoundError } from '../../shared/errors/AppError.js';
 import { parseOrThrow } from '../../shared/middleware/validate.js';
 import { safe } from '../../shared/socket/safe.js';
@@ -58,8 +59,12 @@ export function registerExecutionSocketHandlers(socket, io) {
 
         await exclusive(sessionId, async () => {
             const { result } = await grade(state, code, { includeHidden: false });
+            // read before recordRun overwrites them: the interviewer compares this run with the previous one
+            const prevRun = state.submissions.at(-1);
+            const prevFailureStreak = state.failureStreak;
             await recordRun(state, { code, result, isSubmission: false });
             socket.emit('run-result', { sessionId, ...result });
+            bus.emit(EVENTS.CODE_RAN, { sessionId, run: state.submissions.at(-1), prevRun, prevFailureStreak });
         });
     });
 

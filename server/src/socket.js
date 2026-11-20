@@ -4,7 +4,7 @@ import config from './config/index.js';
 import { verifyAccessToken, ACCESS_COOKIE } from './modules/auth/index.js';
 import { registerSessionSocketHandlers } from './modules/sessions/index.js';
 import { registerExecutionSocketHandlers } from './modules/execution/index.js';
-import { registerInterviewerSocketHandlers } from './modules/interviewer/index.js';
+import { registerInterviewerSocketHandlers, startInterviewer } from './modules/interviewer/index.js';
 
 // runs once per connection on the handshake, so events don't need to re-check the token
 function authenticateSocket(socket, next) {
@@ -24,6 +24,7 @@ export function initSocket(httpServer) {
     const io = new Server(httpServer, { cors: { origin: config.corsOrigin, credentials: true } });
 
     io.use(authenticateSocket);
+    startInterviewer(io);
 
     io.on('connection', (socket) => {
         console.log('client connected:', socket.id, 'user:', socket.data.user.id);
