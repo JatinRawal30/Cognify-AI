@@ -96,6 +96,7 @@ const sessionSchema = new mongoose.Schema({
         weaknesses: [String],
         rating: { type: String, enum: ['Strong Pass', 'Pass', 'Borderline', 'Fail'] },
         generatedAt: Date,
+        fallbackUsed: Boolean, // LLM failed: built from the raw numbers only
     },
 
     meta: Mixed,
