@@ -142,7 +142,12 @@ export async function endSession(sessionId, status, { finalResults } = {}) {
     }
 
     deleteSessionState(sessionId);
-    bus.emit(EVENTS.SESSION_ENDED, { sessionId, status, state });
+    bus.emit(EVENTS.SESSION_ENDED, { sessionId, status, state, finalResults });
     return state;
+}
+
+// evaluation writes its result here, after the session has left memory
+export function saveInterviewSummary(sessionId, interviewSummary) {
+    return Session.updateOne({ sessionId }, { $set: { interviewSummary } });
 }
 

@@ -36,6 +36,7 @@ export function createSessionState({ sessionId, userId, questionId, language, di
         messageCount: 0,
         lastMessageTs: null,
         injectionCooldownUntil: null,
+        hintsGiven: [], // { at, helpLevel } per proactive hint, for the final evaluation (chatHistory is capped)
         chatHistory: [], // { role: 'candidate' | 'interviewer', text }, the interviewer prompt reads the last few
 
         lastEscalationAt: null, // detection's 60s cooldown starts here

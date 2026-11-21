@@ -55,6 +55,7 @@ export async function handleJob({ sessionId, trigger, priority, payload = {}, em
         if (trigger === 'PROACTIVE_GUIDANCE') state.observationUntil = Date.now() + defaults.interviewer.observationMs;
         emit({ text, trigger });
         if (trigger === 'PROACTIVE_GUIDANCE') {
+            state.hintsGiven.push({ at: Date.now(), helpLevel });
             bus.emit(EVENTS.INTERVENTION_DELIVERED, { sessionId, text, helpLevel, stuckIndex: payload.stuckIndex, fallbackUsed });
         }
     }

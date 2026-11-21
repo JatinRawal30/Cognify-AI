@@ -5,7 +5,7 @@ export const EVENTS = {
     INTERVENTION_NEEDED: 'intervention.needed', // detection → interviewer: { sessionId, helpLevel, stuckIndex, reasoning, fallbackUsed }
     CODE_RAN: 'code.ran', // execution → interviewer, after a Run: { sessionId, run, prevRun, prevFailureStreak }
     INTERVENTION_DELIVERED: 'intervention.delivered', // interviewer → feedback, a hint reached the candidate: { sessionId, text, helpLevel, stuckIndex, fallbackUsed }
-    SESSION_ENDED: 'session.ended', // sessions → feedback: { sessionId, status, state } (state is already out of the store)
+    SESSION_ENDED: 'session.ended', // sessions → feedback/evaluation: { sessionId, status, state, finalResults } (state is already out of the store)
 };
 
 // captureRejections: a rejected async listener lands on 'error' below instead of crashing the process
