@@ -1,12 +1,12 @@
 import { randomUUID } from 'crypto';
 import mongoose from 'mongoose';
 import config from '../../config/index.js';
-import { BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../shared/errors/AppError.js';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../shared/errors/AppError.js';
 import { bus, EVENTS } from '../../shared/events/bus.js';
 import { getQuestionById } from '../questions/index.js';
 import { getUserById } from '../users/index.js';
 import { Session } from './sessions.model.js';
-import { createSessionState, getSessionState, deleteSessionState } from './sessions.store.js';
+import { createSessionState, getSessionState, deleteSessionState, getActiveSessions } from './sessions.store.js';
 import { createTimer, clearTimer } from './sessions.timer.js';
 import { bufferTelemetry, flushSession } from './sessions.writeBuffer.js';
 
@@ -20,6 +20,15 @@ export async function startSession({ userId, questionId, language, onTick, onTim
 
     const initialCode = question.canonicalSkeleton?.[language];
     if (!initialCode) throw new BadRequestError(`No ${language} version of this question`, 'LANGUAGE_UNSUPPORTED');
+
+    // one interview at a time: each one runs a timer, snapshots and LLM calls. Checked after the awaits, right
+    // before creating, so two start-session events at the same moment can't both pass.
+    const running = getActiveSessions().find((s) => s.userId === String(user._id));
+    if (running) {
+        const err = new ConflictError('You already have an interview in progress', 'SESSION_ALREADY_ACTIVE');
+        err.details = { sessionId: running.sessionId }; // so the client can rejoin it instead
+        throw err;
+    }
 
     const state = createSessionState({
         sessionId: randomUUID(),
@@ -151,3 +160,38 @@ export function saveInterviewSummary(sessionId, interviewSummary) {
     return Session.updateOne({ sessionId }, { $set: { interviewSummary } });
 }
 
+// REST reads below come from Mongo, so they also work for ended interviews (the in-memory state is gone by then)
+
+const isAdmin = (user) => user.role === 'admin';
+
+// candidates see their own interviews, admins see everyone's. Not-yours is a 404, so ids can't be probed.
+export async function assertCanView(sessionId, user) {
+    const session = await Session.findOne({ sessionId }).select('userId').lean();
+    if (!session || (!isAdmin(user) && String(session.userId) !== user.id)) {
+        throw new NotFoundError('Session not found', 'SESSION_NOT_FOUND');
+    }
+}
+
+export async function listSessions(user, { page, limit }) {
+    const filter = isAdmin(user) ? {} : { userId: user.id };
+    const [items, total] = await Promise.all([
+        Session.find(filter)
+            .select('sessionId questionId language difficulty status startTime endTime timeLimit candidate finalResults interviewSummary.rating')
+            .populate('questionId', 'title')
+            .sort({ startTime: -1 })
+            .skip((page - 1) * limit)
+            .limit(limit)
+            .lean(),
+        Session.countDocuments(filter),
+    ]);
+    return { items, page, limit, total };
+}
+
+// the result page. Keystroke events / line history / tab events are replay data, too heavy for this view.
+export async function getSessionDetail(sessionId, user) {
+    await assertCanView(sessionId, user);
+    return Session.findOne({ sessionId })
+        .select('-events -lineHistory -tabEvents')
+        .populate('questionId', 'title fullQuestion difficulty')
+        .lean();
+}
