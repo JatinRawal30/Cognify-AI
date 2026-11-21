@@ -70,3 +70,9 @@ export const telemetrySchema = z.object({
     lineUpdates: z.array(lineUpdateSchema).max(MAX_BATCH).default([]),
     tabEvents: z.array(tabEventSchema).max(MAX_BATCH).default([]),
 });
+
+// query strings arrive as text, so coerce
+export const listSessionsQuerySchema = z.object({
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+});
