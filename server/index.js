@@ -6,6 +6,7 @@ import { connectDB } from './src/shared/db/connection.js';
 import { connectRedis } from './src/shared/redis/client.js';
 import { startWriteBufferFlusher } from './src/modules/sessions/index.js';
 import { startSnapshotLoop } from './src/modules/detection/index.js';
+import { startFeedback } from './src/modules/feedback/index.js';
 
 // socket.io needs the raw http server, not the express app
 const httpServer = createServer(app);
@@ -26,6 +27,7 @@ async function startServer() {
     }
     startWriteBufferFlusher();
     startSnapshotLoop();
+    startFeedback();
     httpServer.listen(config.port, () => console.log(`Server running on http://localhost:${config.port}`));
 }
 

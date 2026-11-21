@@ -1,5 +1,6 @@
 // the worker for one queued job (LLD 5.3): build prompt → LLM → sanitize → emit → ChatLog
 import defaults from '../../config/defaults.js';
+import { bus, EVENTS } from '../../shared/events/bus.js';
 import { generate } from '../../shared/llm/client.js';
 import { getQuestionForInterviewer } from '../questions/index.js';
 import { getSessionState } from '../sessions/index.js';
@@ -53,6 +54,9 @@ export async function handleJob({ sessionId, trigger, priority, payload = {}, em
         remember(state, 'interviewer', text);
         if (trigger === 'PROACTIVE_GUIDANCE') state.observationUntil = Date.now() + defaults.interviewer.observationMs;
         emit({ text, trigger });
+        if (trigger === 'PROACTIVE_GUIDANCE') {
+            bus.emit(EVENTS.INTERVENTION_DELIVERED, { sessionId, text, helpLevel, stuckIndex: payload.stuckIndex, fallbackUsed });
+        }
     }
 
     try {

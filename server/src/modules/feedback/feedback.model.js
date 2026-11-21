@@ -14,6 +14,9 @@ const rlFeedbackSchema = new mongoose.Schema({
     observationWindowMs: Number,
     postOutcome: { type: String, enum: ['progressed', 'still_stuck'] },
     reward: { type: Number, enum: [-1, 0, 1] },
+    stuckIndexAfter: Number,
+    passRateBefore: Number, // 0-1, tests passed in the last run before the hint
+    passRateAfter: Number,  // best run during the window
     weightsAtTime: [Number], // w1..w7
     thresholdAtTime: Number,
     problemDifficulty: { type: String, enum: ['easy', 'medium', 'hard'] },

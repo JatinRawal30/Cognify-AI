@@ -40,8 +40,8 @@ export function registerInterviewerSocketHandlers(socket, io) {
 
 // once at boot: the triggers that don't come from the candidate's chat
 export function startInterviewer(io) {
-    bus.on(EVENTS.INTERVENTION_NEEDED, ({ sessionId, helpLevel, reasoning }) => {
-        enqueue({ sessionId, trigger: 'PROACTIVE_GUIDANCE', payload: { helpLevel, reasoning }, emit: toRoom(io, sessionId) });
+    bus.on(EVENTS.INTERVENTION_NEEDED, ({ sessionId, helpLevel, stuckIndex, reasoning }) => {
+        enqueue({ sessionId, trigger: 'PROACTIVE_GUIDANCE', payload: { helpLevel, stuckIndex, reasoning }, emit: toRoom(io, sessionId) });
     });
 
     bus.on(EVENTS.CODE_RAN, ({ sessionId, run, prevRun, prevFailureStreak }) => {

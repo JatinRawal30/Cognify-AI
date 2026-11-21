@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import mongoose from 'mongoose';
 import config from '../../config/index.js';
 import { BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../shared/errors/AppError.js';
+import { bus, EVENTS } from '../../shared/events/bus.js';
 import { getQuestionById } from '../questions/index.js';
 import { getUserById } from '../users/index.js';
 import { Session } from './sessions.model.js';
@@ -141,5 +142,7 @@ export async function endSession(sessionId, status, { finalResults } = {}) {
     }
 
     deleteSessionState(sessionId);
+    bus.emit(EVENTS.SESSION_ENDED, { sessionId, status, state });
     return state;
 }
+
