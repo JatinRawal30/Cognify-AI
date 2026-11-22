@@ -99,3 +99,9 @@ export async function resolveObservation(sessionId, state = getSessionState(sess
     }
     return result;
 }
+
+// server shutdown cut the window short: leave the doc unresolved (resolvedAt null) rather than score half a window
+export function dropObservation(sessionId) {
+    clearTimeout(watching.get(sessionId)?.timer);
+    watching.delete(sessionId);
+}
