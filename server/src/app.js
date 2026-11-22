@@ -10,6 +10,10 @@ import { chatRoutes } from './modules/interviewer/index.js';
 
 const app = express();
 
+// behind Caddy: req.ip is the real visitor from X-Forwarded-For, so the login rate limit is per user, not shared by everyone.
+// 1 = trust only the hop right in front of us (an extra proxy like Cloudflare in front of Caddy would need 2).
+app.set('trust proxy', 1);
+
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 app.use(cors({ origin: config.corsOrigin, credentials: true }));

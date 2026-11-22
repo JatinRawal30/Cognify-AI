@@ -53,7 +53,7 @@ const sessionSchema = new mongoose.Schema({
     timeLimit: { type: Number, required: true }, // ms
     status: {
         type: String,
-        enum: ['active', 'submitted', 'timeout', 'abandoned'],
+        enum: ['active', 'submitted', 'timeout', 'abandoned', 'interrupted'], // interrupted = the server shut down mid-interview
         default: 'active',
     },
 

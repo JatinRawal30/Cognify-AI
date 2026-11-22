@@ -30,4 +30,8 @@ const snapshotSchema = new mongoose.Schema({
     fallbackUsed: Boolean,
 }, { timestamps: { createdAt: true, updatedAt: false }, collection: 'snapshots' });
 
+// ~90 snapshots per interview, each with the full code: expire them so they don't fill the database.
+// The evaluation reads them right when the interview ends, long before this.
+snapshotSchema.index({ createdAt: 1 }, { expireAfterSeconds: 30 * 24 * 60 * 60 });
+
 export const Snapshot = mongoose.model('Snapshot', snapshotSchema);

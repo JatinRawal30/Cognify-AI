@@ -1,17 +1,18 @@
 import { createServer } from 'http';
+import mongoose from 'mongoose';
 import app from './src/app.js';
 import { initSocket } from './src/socket.js';
 import config from './src/config/index.js';
 import { connectDB } from './src/shared/db/connection.js';
-import { connectRedis } from './src/shared/redis/client.js';
-import { startWriteBufferFlusher } from './src/modules/sessions/index.js';
+import { connectRedis, redis } from './src/shared/redis/client.js';
+import { startWriteBufferFlusher, getActiveSessions, endSession } from './src/modules/sessions/index.js';
 import { startSnapshotLoop } from './src/modules/detection/index.js';
 import { startFeedback } from './src/modules/feedback/index.js';
 import { startEvaluation } from './src/modules/evaluation/index.js';
 
 // socket.io needs the raw http server, not the express app
 const httpServer = createServer(app);
-initSocket(httpServer);
+const io = initSocket(httpServer);
 
 async function startServer() {
     try {
@@ -34,3 +35,32 @@ async function startServer() {
 }
 
 startServer();
+
+// a deploy or restart sends SIGTERM (Ctrl+C sends SIGINT). Interview state lives in memory, so before exiting:
+// end every running interview as 'interrupted' (flushes its telemetry, saves its status) and tell the candidates.
+const SHUTDOWN_GRACE_MS = 15_000;
+let shuttingDown = false;
+
+async function shutdown(signal) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`${signal} received, shutting down`);
+    setTimeout(() => {
+        console.error('shutdown took too long, forcing exit');
+        process.exit(1);
+    }, SHUTDOWN_GRACE_MS).unref();
+
+    const active = getActiveSessions();
+    await Promise.allSettled(active.map(async ({ sessionId }) => {
+        if (await endSession(sessionId, 'interrupted')) io.to(sessionId).emit('session-ended', { sessionId, status: 'interrupted' });
+    }));
+    console.log(`ended ${active.length} active interview(s)`);
+
+    // io.close also closes the http server; a run still in its container finishes on its own (it has a kill timeout)
+    await new Promise((resolve) => io.close(resolve));
+    await Promise.allSettled([mongoose.disconnect(), redis.quit()]);
+    process.exit(0);
+}
+
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

@@ -14,7 +14,7 @@ export function createSessionState({ sessionId, userId, questionId, language, di
         startTime: Date.now(),
         endTime: null,
         timeLimit,
-        status: 'active', // active | submitted | timeout | abandoned
+        status: 'active', // active | submitted | timeout | abandoned | interrupted
 
         lineHistory: new Map(), // line number -> versions
         tabEvents: [],
