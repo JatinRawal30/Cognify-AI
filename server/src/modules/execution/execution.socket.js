@@ -28,7 +28,7 @@ async function grade(state, code, { includeHidden }) {
     if (!harness) throw new Error(`question ${state.questionId} has no ${state.language} harness`);
 
     const tests = buildTestCases(question, { includeHidden });
-    const result = await runTests({ language: state.language, code, harness, tests });
+    const result = await runTests({ language: state.language, code, harness, tests, orderInsensitive: question.orderInsensitive });
     return { tests, result };
 }
 

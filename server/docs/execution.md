@@ -443,7 +443,7 @@ Notes:
 - **Float tolerance** (an addition to the LLD): without it, any problem with a floating-point answer would fail correct solutions.
 - **Deep equality instead of `JSON.stringify` comparison** (differs from LLD): `JSON.stringify` depends on key order, deep equality doesn't.
 - **Top-level sorting only.** Elements are sorted by their JSON form, so `[[1,2],[3]]` matches `[[3],[1,2]]`, but the inner `[1,2]` does not match `[2,1]`.
-- `orderInsensitive` defaults to `true`. That is right for Two Sum, but wrong for a problem like "return the array sorted". Questions have no field for this yet (see [§14](#14-known-limitations)).
+- `orderInsensitive` comes from the question (`question.orderInsensitive`, default `false`). Only Two Sum sets it, because its two indices may come back in any order.
 
 A test passes when the harness reported no `error` **and** `compareOutput` returns true.
 
@@ -880,15 +880,32 @@ Every row in the sandbox section was tested against a real container (network bl
 
 ### Adding a question
 
-Every question needs, for **each** language it supports:
+Questions are not written into `questions.json` by hand. They are defined in [`scripts/questions/bank.js`](../scripts/questions/bank.js) and built:
 
-- `canonicalSkeleton[lang]`: the starting code, with the function signature the harness calls
-- `testHarness[lang]`: follows the [harness contract](#62-the-harness-contract)
-- `publicTests` and `hiddenTests`: `[{ input, output }]`. `input` is the object the harness reads, so its keys must match what the harness uses (`_t['nums']`).
+```
+npm run build:questions   # needs Docker; writes scripts/data/questions.json
+npm run seed:questions    # upserts into Mongo by title
+```
 
-**Test each harness before seeding.** Run a known-correct solution through `runTests` for every language and check that every test passes. Then check the untouched skeleton: it should run with status `ok` and 0 passed, not crash.
+A bank entry has the statement, hints, edge cases, a typed signature, tests and reference solutions:
 
-**Prefer harnesses that print once at the end** (like the Python, JS and Java ones). See the C/C++ limitation below.
+```js
+signature: { fn: 'twoSum', params: [['nums', 'int[]'], ['target', 'int']], returns: 'int[]' },
+orderInsensitive: true,          // only when any order of the output is accepted
+publicTests: [{ input: { nums: [2, 7, 11, 15], target: 9 }, output: [0, 1] }],
+hiddenTests: [{ input: { ... } }],  // output optional: computed by reference.python
+reference: { python: '...', javascript: '...' },
+```
+
+- **Types:** `int`, `bool`, `double` (return only), `string`, `int[]`, `int[][]`, `string[]` (param only). C follows the usual judge conventions (`int* nums, int numsSize`, `int* returnSize`, `int** returnColumnSizes`).
+- **Skeletons and harnesses for all 5 languages are generated** from the signature ([`scripts/questions/harness/`](../scripts/questions/harness)). Java, C and C++ share one small JSON reader each, and every harness prints its results once at the end, so the candidate's own prints never corrupt them.
+- **The build refuses to write anything unless:**
+  - every expected output comes from `reference.python`, and any hand-pinned output agrees with it
+  - `reference.javascript`, an independent second solution, passes every test
+  - the Java/C/C++ solutions in `typeCoverage.js` pass, which proves every type converts correctly in every language
+  - every skeleton compiles and runs in all 5 languages
+- A `check(input, output)` hook can add extra validation, for example Minimum Window Substring checks that its small tests have exactly one shortest window.
+- Large hidden inputs come from a seeded random generator, so a rebuild produces the same tests.
 
 ---
 
@@ -896,8 +913,6 @@ Every question needs, for **each** language it supports:
 
 | Limitation | Effect | Fix when needed |
 |---|---|---|
-| **C/C++ harnesses print results as they go** | A `printf` inside the candidate's function lands inside the JSON, so the run becomes `runtime_error` with "Check for prints inside your function". Python, JS and Java are unaffected. | Make the C/C++ harnesses collect results into a buffer and print once at the end, like Java. Then reseed. |
-| **Array order is always ignored** | Correct for Two Sum, wrong for "return it sorted" questions | Add an `orderInsensitive` field to the question and pass it to `runTests` |
 | **Only the top level is sorted** | `[[1,2]]` does not match `[[2,1]]` (matters for problems like 3Sum) | Sort recursively for such questions |
 | **Concurrency limit lives in this process** | Fine on one server. Several server instances would each allow 4. | Move to a job queue (BullMQ on the existing Redis) |
 | **No rate limit on runs** | A user can keep their session's single run slot busy constantly | Add a per-user rate limit (for example 10 runs per minute) |
