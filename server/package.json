@@ -6,7 +6,8 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node --env-file-if-exists=.env index.js",
     "dev": "node --watch --env-file-if-exists=.env index.js",
-    "seed:questions": "node --env-file-if-exists=.env scripts/seedQuestions.js"
+    "seed:questions": "node --env-file-if-exists=.env scripts/seedQuestions.js",
+    "build:questions": "node --env-file-if-exists=.env scripts/buildQuestions.js"
   },
   "author": "Jatin Rawal",
   "license": "ISC",

@@ -39,6 +39,7 @@ const questionSchema = new mongoose.Schema({
     hiddenTests: { type: [testCaseSchema], select: false },
     testHarness: { type: new mongoose.Schema(perLanguage, { _id: false }), select: false },
     hintTemplates: { type: [hintSchema], select: false },
+    orderInsensitive: { type: Boolean, default: false }, // true when any order of the output is accepted (Two Sum's indices)
 
     constraints: {
         timeMs: Number,
