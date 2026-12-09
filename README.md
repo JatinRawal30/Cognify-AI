@@ -122,7 +122,6 @@ Read from `server/.env` (see `server/.env.example`) by `src/config/index.js`.
 | `GEMINI_FAST_MODEL` | Model for stuck detection; fallback for the main model | No | `gemini-3.5-flash-lite` |
 | `GEMINI_MAIN_MODEL` | Model for interviewer replies and evaluation; fallback for the fast model | No | `gemini-3.5-flash` |
 | `SESSION_TIME_LIMIT_MS` | Interview length in milliseconds | No | `2700000` (45 min) |
-| `OBSERVATION_WINDOW_MS` | Loaded into config but not read anywhere yet. The post-hint observation window comes from `src/config/defaults.js`. | No | `180000` (3 min) |
 | `NODE_ENV` | `production` marks auth cookies `Secure` (HTTPS only) | No | unset |
 
 Detection tuning (weights, thresholds, intervals) is not configured through env vars. It lives in `src/config/defaults.js`.
