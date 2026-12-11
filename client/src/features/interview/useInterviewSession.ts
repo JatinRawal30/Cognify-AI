@@ -10,7 +10,7 @@ export type SessionState =
   | { status: 'starting' }
   | { status: 'active'; sessionId: string }
   | { status: 'elsewhere'; sessionId: string; questionId: string } // an interview for another question is running
-  | { status: 'ended'; reason: EndReason | null } // null: it ended while we were disconnected
+  | { status: 'ended'; sessionId: string; reason: EndReason | null } // null: it ended while we were disconnected
   | { status: 'failed'; message: string };
 
 type Restored = { language: Language; currentCode: string };
@@ -59,9 +59,10 @@ export function useInterviewSession(questionId: string | null, language: Languag
       setState({ status: 'active', sessionId });
     };
     const end = (reason: EndReason | null) => {
+      const sessionId = sessionIdRef.current ?? '';
       sessionIdRef.current = null;
       setEndsAt(null);
-      setState({ status: 'ended', reason });
+      setState({ status: 'ended', sessionId, reason });
     };
 
     socket.on('connect', () => {

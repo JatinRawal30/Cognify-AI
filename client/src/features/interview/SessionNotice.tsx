@@ -21,11 +21,8 @@ export function SessionNotice({ state, result, onReplaceOther }: Props) {
     const score = state.reason === 'submitted' && result?.finalResults ? describeScore(result) : null;
     return (
       <Notice title={title} body={score ?? body}>
-        {score && (
-          <button className={styles.button} onClick={(e) => e.currentTarget.closest('dialog')?.close()}>See test results</button>
-        )}
         <Link className={styles.button} to="/dashboard">Back to dashboard</Link>
-        <button className={`${styles.button} ${styles.send}`} onClick={() => window.location.reload()}>Start a new interview</button>
+        <Link className={`${styles.button} ${styles.send}`} to={`/results/${state.sessionId}`}>See your results</Link>
       </Notice>
     );
   }
