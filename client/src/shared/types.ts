@@ -45,7 +45,48 @@ export type RunResult = {
   passed: number;
   total: number;
   durationMs: number;
-  finalResults?: { publicPassed: number; publicTotal: number; hiddenPassed: number; hiddenTotal: number; allPassed: boolean }; // submit only
+  finalResults?: FinalResults; // submit only
+};
+
+export type FinalResults = { publicPassed: number; publicTotal: number; hiddenPassed: number; hiddenTotal: number; allPassed: boolean };
+
+// ---- results: GET /api/sessions and /api/sessions/:sessionId ----
+export type SessionStatus = 'active' | 'submitted' | 'timeout' | 'abandoned' | 'interrupted';
+export type Rating = 'Strong Pass' | 'Pass' | 'Borderline' | 'Fail';
+
+export type SessionListItem = {
+  sessionId: string;
+  questionId: { _id: string; title: string } | null; // null if the question was deleted since
+  language: Language;
+  difficulty: Difficulty;
+  status: SessionStatus;
+  startTime: number;
+  endTime?: number;
+  finalResults?: FinalResults;
+  interviewSummary?: { rating?: Rating };
+};
+
+// one Run, or the final Submit
+export type Submission = Pick<RunResult, 'status' | 'output' | 'error' | 'testResults'> & {
+  code: string;
+  isSubmission: boolean;
+  timestamp: number;
+};
+
+export type InterviewSummary = {
+  summary?: string;
+  strengths: string[];
+  weaknesses: string[];
+  rating?: Rating;
+  generatedAt?: string; // present once the evaluation is written
+  fallbackUsed?: boolean; // the LLM was unavailable; built from the numbers only
+};
+
+export type SessionDetail = Omit<SessionListItem, 'questionId' | 'interviewSummary'> & {
+  questionId: { _id: string; title: string } | null;
+  timeLimit: number;
+  allSubmissions: Submission[]; // oldest first
+  interviewSummary?: InterviewSummary;
 };
 
 export type ChatMessage = {
