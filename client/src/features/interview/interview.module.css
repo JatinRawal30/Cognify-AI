@@ -1,0 +1,314 @@
+/* dark, IDE-style workspace: panels sit as rounded cards on a darker background */
+.page {
+  --ws-bg: #1a1a1a;
+  --surface: #262626;      /* panel body; matches the Monaco theme */
+  --surface-2: #333333;    /* panel headers, pills */
+  --edge: #3e3e3e;
+  --fill: rgba(255, 255, 255, 0.1);   /* grey buttons */
+  --fill-hover: rgba(255, 255, 255, 0.16);
+  --text: rgba(239, 241, 246, 0.9);
+  --text-faded: rgba(239, 241, 246, 0.55);
+  --go: #2cbb5d;           /* submit */
+  --accent: #0a84ff;       /* drag line, own messages */
+
+  color-scheme: dark;      /* dark native scrollbars and select menus */
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--ws-bg);
+  color: var(--text);
+}
+
+.center { padding: 48px 24px; max-width: 60ch; }
+.center a { color: #8fb0ff; }
+
+/* ---------- top bar: brand | run + submit | interviewer toggle + avatar ---------- */
+.topbar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: 6px 12px;
+}
+
+.brand { justify-self: start; color: var(--text); font-weight: 800; text-decoration: none; letter-spacing: -0.01em; }
+.actions { display: flex; gap: 8px; }
+.topbarRight { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
+.profile { display: flex; border-radius: 50%; }
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.button:hover { background: var(--fill-hover); }
+.button:disabled { opacity: 0.5; cursor: default; }
+
+.submit { color: var(--go); }
+
+.send { background: var(--accent); color: #fff; }
+.send:hover:not(:disabled) { background: #2b95ff; }
+
+
+a.button { text-decoration: none; }
+
+.status { color: var(--text-faded); font-size: 0.8125rem; }
+
+.countdown { font-family: var(--mono); font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+.countdownLow { color: #f63737; }
+
+/* shown when the interview can't continue: ended, failed to start, or another one is running */
+.notice {
+  max-width: 420px;
+  padding: 24px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+}
+.notice::backdrop { background: rgba(0, 0, 0, 0.6); }
+.noticeTitle { margin: 0 0 8px; font-size: 1.125rem; font-weight: 600; }
+.noticeBody { margin: 0 0 20px; color: var(--text-faded); line-height: 1.5; }
+.noticeActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+/* ---------- resizable workspace ---------- */
+.workspace { min-height: 0; padding: 0 8px 8px; }
+
+.panel {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.panelHeader {
+  flex: none;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 6px 0 12px;
+  background: var(--surface-2);
+}
+
+/* header reads like a tab: coloured icon + label */
+.panelTitle { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 0.875rem; font-weight: 600; }
+.panelTitle svg { flex: none; }
+.iconDescription { color: #0a84ff; }
+.iconCode { color: var(--go); }
+.iconChat { color: #bf8cff; }
+.panelBody { flex: 1; min-height: 0; }
+
+/* the gap between panels is the drag handle; a line appears on hover and while dragging */
+.separator { width: 8px; display: flex; justify-content: center; outline: none; }
+.separator::after { content: ''; width: 2px; border-radius: 1px; background: transparent; }
+.separator[data-separator='hover']::after,
+.separator:focus-visible::after { background: var(--edge); }
+.separator[data-separator='active']::after { background: var(--accent); }
+
+/* separator between stacked panels (editor over console) */
+.separator.separatorRow { width: auto; height: 8px; flex-direction: column; }
+.separator.separatorRow::after { width: auto; height: 2px; }
+
+/* ---------- console: Testcase / Test Result ---------- */
+.tabs { display: flex; align-items: center; gap: 4px; }
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-faded);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tab:hover { background: var(--fill); }
+.tab[aria-selected='true'] { color: var(--text); }
+.tabDivider { width: 1px; height: 14px; background: var(--edge); }
+
+.console { overflow-y: auto; padding: 14px 18px; }
+.consoleEmpty { height: 100%; margin: 0; display: grid; place-items: center; color: var(--text-faded); font-size: 0.875rem; }
+
+.cases { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.case {
+  padding: 4px 12px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-faded);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.case:hover { background: var(--fill); color: var(--text); }
+.case[aria-pressed='true'] { background: var(--fill); color: var(--text); }
+
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.fieldLabel { font-size: 0.75rem; color: var(--text-faded); }
+.fieldValue {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--fill);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+/* test result */
+.verdictLine { display: flex; align-items: baseline; gap: 12px; margin: 0 0 14px; }
+.verdict { margin: 0 0 14px; font-size: 1.125rem; font-weight: 600; }
+.verdictLine .verdict { margin: 0; }
+.verdictGood { color: var(--go); }
+.verdictBad { color: #f63737; }
+.errorText { color: #f8807f; }
+pre.fieldValue { margin: 0; white-space: pre-wrap; }
+.dotGood, .dotBad { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; vertical-align: middle; }
+.dotGood { background: var(--go); }
+.dotBad { background: #f63737; }
+
+/* ---------- question ---------- */
+.question { overflow-y: auto; padding: 20px 22px 40px; }
+
+.questionTitle { margin: 0 0 12px; font-size: 1.5rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; }
+
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 20px; font-size: 0.8125rem; }
+
+.difficulty { padding: 2px 10px; border-radius: 999px; background: var(--fill); font-weight: 500; }
+.easy { color: #1cbaba; }
+.medium { color: #ffb800; }
+.hard { color: #f63737; }
+
+.statement { margin: 0; max-width: 70ch; white-space: pre-wrap; line-height: 1.65; color: rgba(239, 241, 246, 0.78); }
+
+/* visible test cases, under the statement */
+.example { margin-top: 20px; }
+.example + .exampleTitle { margin-top: 24px; }
+.exampleTitle { margin: 0 0 8px; font-size: 0.9375rem; font-weight: 600; }
+.exampleBody {
+  margin: 0;
+  padding: 10px 14px;
+  background: var(--fill);
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: rgba(239, 241, 246, 0.78);
+}
+.exampleBody b { color: var(--text); font-weight: 600; }
+
+.constraints { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 0.8125rem; }
+.constraints code { padding: 2px 6px; border-radius: 4px; background: var(--fill); font-family: var(--mono); }
+
+/* ---------- editor header ---------- */
+.select {
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-faded);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+/* ---------- interviewer chat ---------- */
+
+.controls { display: flex; gap: 2px; }
+
+.iconButton {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-faded);
+  cursor: pointer;
+}
+.iconButton:hover { background: var(--fill); color: var(--text); }
+.select:hover { background: var(--fill); color: var(--text); }
+
+.messages { height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+
+.empty { margin: 0; color: var(--text-faded); font-size: 0.875rem; }
+
+.message {
+  max-width: 90%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.fromCandidate { align-self: flex-end; background: var(--accent); color: #fff; }
+.fromInterviewer { align-self: flex-start; background: var(--surface-2); }
+
+/* a refused message: a quiet system note, not a chat bubble */
+.system { align-self: center; max-width: 100%; padding: 2px 8px; background: none; color: var(--text-faded); font-size: 0.8125rem; font-style: italic; text-align: center; }
+
+.typing { margin: 0; color: var(--text-faded); font-size: 0.8125rem; }
+
+.input:disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* a hint the interviewer gave unasked: a sticky note */
+.hint {
+  align-self: flex-start;
+  border-radius: 2px;
+  background: #ffe27a;
+  color: #1b2a3a;
+  transform: rotate(-0.8deg);
+}
+
+.composer { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 10px; border-top: 1px solid var(--edge); }
+
+.input {
+  flex: 1;
+  resize: none;
+  padding: 8px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--ws-bg);
+  font-size: 0.875rem;
+}
+
+/* collapsed chat: a slim strip you click to open */
+.rail {
+  height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border: none;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-faded);
+  cursor: pointer;
+}
+.rail:hover { color: var(--text); background: var(--surface-2); }
+.railLabel { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 0.8125rem; font-weight: 600; }
+
+/* ---------- small screens: panels stack and resize vertically ---------- */
+@media (max-width: 900px) {
+  .separator { width: auto; height: 8px; flex-direction: column; justify-content: center; }
+  .separator::after { width: auto; height: 2px; }
+  .rail { flex-direction: row; justify-content: center; }
+  .railLabel { writing-mode: horizontal-tb; transform: none; }
+}

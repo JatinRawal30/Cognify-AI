@@ -1,0 +1,28 @@
+/* design tokens: whiteboard + marker ink. --note (sticky-note yellow) is only for interviewer hints. */
+:root {
+  --board: #f5f7f8;
+  --paper: #ffffff;
+  --ink: #1b2a3a;
+  --ink-faded: #566676;
+  --line: #dce2e7;
+  --marker: #2346d6;
+  --marker-dark: #1b3ab8;
+  --editor: #18222e;
+  --note: #ffe27a;
+
+  --font: 'Schibsted Grotesk', system-ui, sans-serif;
+  --mono: 'Fragment Mono', ui-monospace, monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--board);
+  color: var(--ink);
+  font: 400 16px/1.5 var(--font);
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+
+:focus-visible { outline: 2px solid var(--marker); outline-offset: 2px; }
