@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router';
 import { ApiError } from '../../shared/types';
 import { useAuth } from './auth.context';
+import { Logo } from '../../shared/Logo';
 
 export default function LoginPage() {
   const { user, login } = useAuth();
@@ -26,6 +27,7 @@ export default function LoginPage() {
 
   return (
     <form onSubmit={handleSubmit}>
+      <Link to="/"><Logo height={36} /></Link>
       <h1>Log in</h1>
       <input name="email" type="email" placeholder="Email" aria-label="Email" required />
       <input name="password" type="password" placeholder="Password" aria-label="Password" required />

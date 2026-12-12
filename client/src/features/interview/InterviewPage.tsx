@@ -17,6 +17,7 @@ import { useInterviewSession, type Problem } from './useInterviewSession';
 import { useStayOnPage } from './useStayOnPage';
 import { useTelemetry, type MonacoEditor } from './useTelemetry';
 import styles from './interview.module.css';
+import { Logo } from '../../shared/Logo';
 
 // /interview?level=hard&language=python starts an interview; /interview alone resumes the running one
 export default function InterviewPage() {
@@ -99,7 +100,7 @@ export default function InterviewPage() {
     <div className={styles.page}>
       <header className={styles.topbar}>
         <div className={styles.topbarLeft}>
-          <span className={styles.brand}>Cognify</span>
+          <Logo className={styles.brand} height={26} />
           <span className={styles.status}>{LEVEL_NAMES[interview.level]} interview</span>
           <ProblemTabs current={interview.problemIndex} count={interview.problemCount} />
         </div>
