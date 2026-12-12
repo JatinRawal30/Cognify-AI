@@ -7,6 +7,7 @@ import { authRoutes } from './modules/auth/index.js';
 import { questionsRoutes } from './modules/questions/index.js';
 import { sessionsRoutes } from './modules/sessions/index.js';
 import { chatRoutes } from './modules/interviewer/index.js';
+import { interviewsRoutes } from './modules/interviews/index.js';
 
 const app = express();
 
@@ -22,6 +23,7 @@ app.get('/health', (req, res) => res.json({ status: 'ok' }));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/questions', questionsRoutes);
+app.use('/api/interviews', interviewsRoutes);
 app.use('/api/sessions', sessionsRoutes);
 app.use('/api/chat', chatRoutes);
 

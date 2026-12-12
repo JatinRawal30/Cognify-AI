@@ -8,6 +8,15 @@ export function getUserById(id) {
     return User.findById(id);
 }
 
+export function markQuestionSolved(userId, questionId) {
+    return User.updateOne({ _id: userId }, { $addToSet: { solvedQuestions: questionId } });
+}
+
+export async function getSolvedQuestionIds(userId) {
+    const user = await User.findById(userId).select('solvedQuestions').lean();
+    return user?.solvedQuestions ?? [];
+}
+
 // login only
 export function getUserWithPasswordByEmail(email) {
     return User.findOne({ email: email.toLowerCase().trim() }).select('+passwordHash');

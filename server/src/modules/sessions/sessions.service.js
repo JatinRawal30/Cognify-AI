@@ -1,6 +1,5 @@
 import { randomUUID } from 'crypto';
 import mongoose from 'mongoose';
-import config from '../../config/index.js';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../shared/errors/AppError.js';
 import { bus, EVENTS } from '../../shared/events/bus.js';
 import { getQuestionById } from '../questions/index.js';
@@ -10,8 +9,8 @@ import { createSessionState, getSessionState, deleteSessionState, getActiveSessi
 import { createTimer, clearTimer } from './sessions.timer.js';
 import { bufferTelemetry, flushSession } from './sessions.writeBuffer.js';
 
-// onTick/onTimeout come from the socket layer so this file never touches socket.io
-export async function startSession({ userId, questionId, language, onTick, onTimeout }) {
+// one problem of an interview. onTick/onTimeout come from the socket layer so this file never touches socket.io
+export async function startSession({ interviewId, problemIndex, userId, questionId, language, timeLimit, onTick, onTimeout }) {
     if (!mongoose.isValidObjectId(questionId)) throw new BadRequestError('Invalid question id', 'INVALID_ID');
 
     const [user, question] = await Promise.all([getUserById(userId), getQuestionById(questionId)]);
@@ -22,7 +21,7 @@ export async function startSession({ userId, questionId, language, onTick, onTim
     if (!initialCode) throw new BadRequestError(`No ${language} version of this question`, 'LANGUAGE_UNSUPPORTED');
 
     // one interview at a time: each one runs a timer, snapshots and LLM calls. Checked after the awaits, right
-    // before creating, so two start-session events at the same moment can't both pass.
+    // before creating, so two starts at the same moment can't both pass.
     const running = getActiveSessions().find((s) => s.userId === String(user._id));
     if (running) {
         const err = new ConflictError('You already have an interview in progress', 'SESSION_ALREADY_ACTIVE');
@@ -32,17 +31,21 @@ export async function startSession({ userId, questionId, language, onTick, onTim
 
     const state = createSessionState({
         sessionId: randomUUID(),
+        interviewId,
+        problemIndex,
         userId: String(user._id),
         questionId: String(question._id),
         language,
         difficulty: question.difficulty.label,
         initialCode,
-        timeLimit: config.sessionTimeLimitMs,
+        timeLimit,
     });
 
     try {
         await Session.create({
             sessionId: state.sessionId,
+            interviewId,
+            problemIndex,
             userId: user._id,
             questionId: question._id,
             language,
@@ -61,7 +64,7 @@ export async function startSession({ userId, questionId, language, onTick, onTim
     return { state, question };
 }
 
-// every socket event after start-session goes through this, so nobody can touch another user's session
+// every socket event about a running problem goes through this, so nobody can touch another user's session
 export function getOwnedSession(sessionId, userId) {
     const state = getSessionState(sessionId);
     if (!state || state.status !== 'active') throw new NotFoundError('Session not found or already ended', 'SESSION_NOT_FOUND');

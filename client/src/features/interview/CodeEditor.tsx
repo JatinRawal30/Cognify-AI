@@ -1,13 +1,23 @@
 import Editor, { type BeforeMount, type OnMount } from '@monaco-editor/react';
 import type { Language } from '../../shared/types';
 
-// Monaco's dark theme with our editor background
+// Monaco's dark theme with our panel background, purple keywords and quiet comments and line numbers
 const defineTheme: BeforeMount = (monaco) => {
   monaco.editor.defineTheme('cognify', {
     base: 'vs-dark',
     inherit: true,
-    rules: [],
-    colors: { 'editor.background': '#262626' },
+    rules: [
+      { token: 'keyword', foreground: 'c792ea' },
+      { token: 'comment', foreground: '7a7a7a', fontStyle: 'italic' },
+      { token: 'string', foreground: 'c3e88d' },
+      { token: 'number', foreground: 'f78c6c' },
+    ],
+    colors: {
+      'editor.background': '#262626',
+      'editorLineNumber.foreground': '#5a5a5a',
+      'editorLineNumber.activeForeground': '#a0a0a0',
+      'editor.lineHighlightBackground': '#2d2d2d',
+    },
   });
 };
 

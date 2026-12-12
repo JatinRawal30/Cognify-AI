@@ -40,9 +40,11 @@ const submissionSchema = new mongoose.Schema({
     timestamp: Number,
 }, { _id: false });
 
-// one document per interview
+// one document per problem of an interview
 const sessionSchema = new mongoose.Schema({
     sessionId: { type: String, required: true, unique: true }, // uuid
+    interviewId: { type: String, index: true }, // the interview this problem belongs to (missing on sessions from before interviews)
+    problemIndex: Number, // 0-based position in that interview
     userId: { type: ObjectId, ref: 'User', required: true, index: true },
     questionId: { type: ObjectId, ref: 'Question', required: true },
     language: { type: String, enum: ['python', 'javascript', 'java', 'c', 'cpp'], required: true },

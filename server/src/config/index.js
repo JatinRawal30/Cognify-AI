@@ -23,5 +23,4 @@ export default {
         mainModel: process.env.GEMINI_MAIN_MODEL || 'gemini-3.5-flash',
         timeoutMs: 10_000,
     },
-    sessionTimeLimitMs: Number(process.env.SESSION_TIME_LIMIT_MS) || 45 * 60 * 1000,
 };

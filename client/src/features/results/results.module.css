@@ -27,7 +27,14 @@
 .medium { color: #ffb800; }
 .hard { color: #f63737; }
 
-/* the one loud thing on the page: how it went */
+.solved { margin: -12px 0 0; font-size: 1.125rem; font-weight: 600; }
+
+/* each problem of the interview */
+.problem { margin-top: 40px; padding-top: 28px; border-top: 1px solid var(--edge); }
+.problemTitle { margin: 0 0 8px; font-size: 1.375rem; font-weight: 600; }
+.problem .meta { margin-bottom: 18px; }
+
+/* the one loud thing on each problem: how it went */
 .verdict { padding: 22px 24px; border-radius: 10px; background: var(--surface); }
 .rating { display: block; margin-bottom: 8px; font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; }
 .tests { margin: 0; line-height: 1.5; }

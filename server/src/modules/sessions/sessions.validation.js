@@ -8,11 +8,6 @@ const MAX_BATCH = 500;
 const timestamp = z.number().nonnegative();
 const sessionId = z.uuid('Invalid session id');
 
-export const startSessionSchema = z.object({
-    questionId: z.string().min(1, 'questionId is required'),
-    language: z.enum(['python', 'javascript', 'java', 'c', 'cpp']),
-});
-
 export const sessionIdSchema = z.object({ sessionId });
 
 const position = z.number().int().nonnegative();

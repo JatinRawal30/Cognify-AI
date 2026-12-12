@@ -1,5 +1,4 @@
 import type { Question } from '../../shared/types';
-import { Icon } from './icons';
 import styles from './interview.module.css';
 
 const DIFFICULTY = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
@@ -10,7 +9,7 @@ export function QuestionPanel({ question }: { question: Question }) {
   return (
     <section className={styles.panel} aria-labelledby="question-title">
       <header className={styles.panelHeader}>
-        <h2 className={styles.panelTitle}><Icon name="description" className={styles.iconDescription} />Description</h2>
+        <h2 className={styles.panelTitle}>Description</h2>
       </header>
       <div className={`${styles.panelBody} ${styles.question}`}>
         <h1 id="question-title" className={styles.questionTitle}>{question.title}</h1>

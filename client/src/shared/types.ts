@@ -66,6 +66,27 @@ export type SessionListItem = {
   interviewSummary?: { rating?: Rating };
 };
 
+// ---- interviews: 2 problems on one clock, picked by level ----
+export type Level = 'easy' | 'medium' | 'hard' | 'extreme';
+export type InterviewStatus = 'active' | 'completed' | 'timeout' | 'abandoned' | 'interrupted';
+
+// sent with every problem over the socket
+export type InterviewInfo = { interviewId: string; level: Level; problemIndex: number; problemCount: number; timeLimit: number };
+
+export type InterviewListItem = {
+  interviewId: string;
+  level: Level;
+  language: Language;
+  status: InterviewStatus;
+  startTime: number;
+  endTime?: number;
+  timeLimit: number;
+  solvedCount: number;
+  problemCount: number;
+};
+
+export type InterviewDetail = InterviewListItem & { problems: SessionDetail[] }; // one session per problem started
+
 // one Run, or the final Submit
 export type Submission = Pick<RunResult, 'status' | 'output' | 'error' | 'testResults'> & {
   code: string;
@@ -83,6 +104,7 @@ export type InterviewSummary = {
 };
 
 export type SessionDetail = Omit<SessionListItem, 'questionId' | 'interviewSummary'> & {
+  problemIndex: number;
   questionId: { _id: string; title: string } | null;
   timeLimit: number;
   allSubmissions: Submission[]; // oldest first

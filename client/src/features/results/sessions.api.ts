@@ -1,10 +1,12 @@
 import { api } from '../../shared/api';
-import type { ChatMessage, SessionDetail, SessionListItem } from '../../shared/types';
+import type { ChatMessage, InterviewDetail, InterviewListItem } from '../../shared/types';
 
-const id = (sessionId: string) => encodeURIComponent(sessionId);
+export const interviewsApi = {
+  list: () => api<{ items: InterviewListItem[]; total: number }>('/api/interviews?limit=20'),
+  get: (interviewId: string) => api<InterviewDetail>(`/api/interviews/${encodeURIComponent(interviewId)}`),
+};
 
 export const sessionsApi = {
-  list: () => api<{ items: SessionListItem[]; total: number }>('/api/sessions?limit=20'),
-  get: (sessionId: string) => api<SessionDetail>(`/api/sessions/${id(sessionId)}`),
-  chat: (sessionId: string) => api<ChatMessage[]>(`/api/chat/${id(sessionId)}`),
+  // one problem's conversation
+  chat: (sessionId: string) => api<ChatMessage[]>(`/api/chat/${encodeURIComponent(sessionId)}`),
 };

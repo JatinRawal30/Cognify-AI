@@ -15,8 +15,9 @@ Everything a client needs to talk to the Cognify server: every REST endpoint, ev
    - [Health](#41-health)
    - [Auth](#42-auth)
    - [Questions](#43-questions)
-   - [Sessions (history and results)](#44-sessions)
-   - [Chat transcript](#45-chat-transcript)
+   - [Interviews (history and results)](#44-interviews)
+   - [Sessions (one problem each)](#45-sessions)
+   - [Chat transcript](#46-chat-transcript)
 5. [Socket.io API](#5-socketio-api)
    - [Connecting](#51-connecting)
    - [Event index](#52-event-index)
@@ -62,9 +63,9 @@ Both use the same login cookies. There are no API keys and no `Authorization` he
  REST                                  SOCKET
  ────                                  ──────
  POST /api/auth/login  ──► cookies
- GET  /api/questions   ──► pick one
+ (the candidate picks a level and a language)
                                        connect (cookie sent automatically)
-                                       emit start-session ───────────► session-created
+                                       emit start-interview ─────────► session-created (problem 1)
                                                                        timer-sync (every 10 s)
                                        emit telemetry (every ~0.5-2 s, no reply)
                                        emit chat-message ────────────► interviewer-message (later)
@@ -73,8 +74,12 @@ Both use the same login cookies. There are no API keys and no `Authorization` he
                                                                        interviewer-message (proactive hint, any time)
                                        emit submit-code ─────────────► submit-result
                                                                        session-ended {status:'submitted'}
- GET /api/sessions/:id  ──► result page (poll until interviewSummary.generatedAt appears)
- GET /api/chat/:id      ──► conversation
+                                                                       session-created (problem 2, same clock)
+                                       ... problem 2 ...
+                                       emit submit-code ─────────────► submit-result, session-ended
+                                                                       interview-ended {status:'completed'}
+ GET /api/interviews/:id ──► result page (poll until each problem's interviewSummary.generatedAt appears)
+ GET /api/chat/:sessionId ──► one problem's conversation
 ```
 
 ---
@@ -178,7 +183,7 @@ Every error response (4xx) has the same shape:
 |---|---|---|
 | `error` | yes | Showing to the user |
 | `code` | almost always (see exceptions below) | Branching in code. **Never branch on `error`**, its wording can change. |
-| `details` | only on `VALIDATION_FAILED` (and `SESSION_ALREADY_ACTIVE` on sockets) | Showing a message next to each form field |
+| `details` | only on `VALIDATION_FAILED` (and `INTERVIEW_ALREADY_ACTIVE` on sockets) | Showing a message next to each form field |
 
 **5xx:** the body is always `{ "error": "Something went wrong" }` with no `code`. The real error is only in the server log.
 
@@ -228,10 +233,10 @@ Socket handlers never reply with an error on the same event. Every failure from 
 
 | Field | Meaning |
 |---|---|
-| `event` | Which client event failed: `start-session`, `run-code`, ... Use it to route the error to the right part of the UI. |
+| `event` | Which client event failed: `start-interview`, `run-code`, ... Use it to route the error to the right part of the UI. |
 | `error` | Message, safe to show |
 | `code` | Same codes as REST (see [10](#10-error-code-reference)). **Missing** for unexpected server errors, whose `error` is then `"Something went wrong"`. |
-| `details` | `[{field, message}]` for `VALIDATION_FAILED`; `{ sessionId }` for `SESSION_ALREADY_ACTIVE` |
+| `details` | `[{field, message}]` for `VALIDATION_FAILED`; `{ interviewId }` for `INTERVIEW_ALREADY_ACTIVE` |
 
 ---
 
@@ -424,11 +429,39 @@ One question as the candidate sees it. **Never** includes hidden tests, harnesse
 | 400 | `INVALID_ID` | `id` is not an ObjectId |
 | 404 | `QUESTION_NOT_FOUND` | No question with that id |
 
-**When to call:** the question picker's preview, and after `session-resumed` (which only sends the `questionId`).
+**When to call:** rarely: `session-created` and `session-resumed` already include the question.
 
 ---
 
-### 4.4 Sessions
+### 4.4 Interviews
+
+An interview is 2 problems on one clock (see [5.1](#51-connecting)). Same visibility rules as sessions: candidates see their own, admins everyone's; not-yours is a 404.
+
+#### 🔒 `GET /api/interviews`
+
+The user's interviews, newest first. Query `page` (≥ 1, default 1) and `limit` (1-50, default 20).
+
+```json
+{
+  "items": [
+    { "interviewId": "9d0c...", "level": "hard", "language": "python", "status": "completed",
+      "startTime": 1763712000000, "endTime": 1763716800000, "timeLimit": 5400000, "solvedCount": 1, "problemCount": 2 }
+  ],
+  "page": 1, "limit": 20, "total": 3
+}
+```
+
+`status`: `active`, `completed` (every problem submitted), `timeout`, `abandoned`, `interrupted`. `solvedCount`: problems submitted with every test passing.
+
+#### 🔒 `GET /api/interviews/:interviewId`
+
+The result page: the list item's fields plus `questionIds` and `problems`, one [`SessionDetail`](#sessiondetail) per problem started, in order (each has `problemIndex`). A problem the interview never reached has no entry: `problemCount - problems.length` were not reached.
+
+**Errors:** `400 VALIDATION_FAILED` (not a UUID), `401`, `404 INTERVIEW_NOT_FOUND`.
+
+### 4.5 Sessions
+
+Each problem of an interview is a session. These endpoints still work, one problem at a time.
 
 History and results. These read from the database, so they work for finished interviews (and for active ones, whose live state is only on the socket).
 
@@ -565,7 +598,7 @@ async function waitForSummary(sessionId) {
 
 ---
 
-### 4.5 Chat transcript
+### 4.6 Chat transcript
 
 #### 🔒 `GET /api/chat/:sessionId`
 
@@ -601,7 +634,7 @@ const socket = io(API, {
 });
 
 socket.on('connect', () => {
-  // first connect: start-session. After a reconnect: rejoin-session (see 8.4)
+  // first connect: start-interview (or resume-interview). After a reconnect: resume-interview (see 8.4)
 });
 
 socket.on('connect_error', async (err) => {
@@ -629,7 +662,9 @@ socket.on('event-error', (e) => { /* see 3.3 */ });
 
 > After a **middleware** rejection (the three codes above) socket.io-client does **not** retry automatically. Call `socket.connect()` yourself after refreshing.
 
-**Rooms.** Each interview has a room named by its `sessionId`. `start-session` and `rejoin-session` put the socket in it. Room broadcasts (`timer-sync`, `session-ended`, `interviewer-message`) reach every tab of that interview.
+**Interviews and sessions.** An interview is 2 problems on one clock. Each problem is its own **session** (its own `sessionId`, runs, chat and evaluation); the interview (`interviewId`) ties them together. Every per-problem event (`run-code`, `telemetry`, ...) takes the current `sessionId`.
+
+**Rooms.** A socket is in two rooms: the interview's (`interviewId`, for `session-created` of the next problem and `interview-ended`) and the current problem's (`sessionId`, for `timer-sync`, `session-ended`, `interviewer-message`). `start-interview` and `resume-interview` put it in both; when the next problem starts, the server moves every socket of the interview into its room. Broadcasts reach every tab of the interview.
 
 **Message size.** Socket.io's default limit is **1 MB per message**. A larger one disconnects the socket. The server's own caps (50,000-character code, 500 items per telemetry batch) keep you well under it.
 
@@ -639,13 +674,13 @@ socket.on('event-error', (e) => { /* see 3.3 */ });
 
 | Event | Payload | Direct reply | Can also cause |
 |---|---|---|---|
-| [`start-session`](#start-session) | `{ questionId, language }` | `session-created` | `timer-sync`, later `session-ended` |
-| [`rejoin-session`](#rejoin-session) | `{ sessionId }` | `session-resumed` | |
+| [`start-interview`](#start-interview) | `{ level, language }` | `session-created` | `timer-sync`, later `session-ended`, `interview-ended` |
+| [`resume-interview`](#resume-interview) | `{}` | `session-resumed` | |
 | [`telemetry`](#telemetry) | `{ sessionId, code?, edits?, pastes?, lineUpdates?, tabEvents? }` | **none** | proactive `interviewer-message` (indirectly) |
 | [`run-code`](#run-code) | `{ sessionId, code }` | `run-result` | `interviewer-message` (`CODE_RUN`) |
-| [`submit-code`](#submit-code) | `{ sessionId, code }` | `submit-result` | `session-ended` (`submitted`) |
+| [`submit-code`](#submit-code) | `{ sessionId, code }` | `submit-result` | `session-ended` (`submitted`), then `session-created` (next problem) or `interview-ended` |
 | [`chat-message`](#chat-message) | `{ sessionId, text }` | **none** (reply comes later) | `interviewer-message` |
-| [`end-session`](#end-session) | `{ sessionId }` | none | `session-ended` (`abandoned`) |
+| [`end-session`](#end-session) | `{ sessionId }` | none | `session-ended` (`abandoned`), `interview-ended` (`abandoned`) |
 
 Any of them can produce `event-error` instead.
 
@@ -653,18 +688,19 @@ Any of them can produce `event-error` instead.
 
 | Event | Sent to | When |
 |---|---|---|
-| [`session-created`](#session-created) | the socket that started | after `start-session` |
-| [`session-resumed`](#session-resumed) | the socket that rejoined | after `rejoin-session` |
+| [`session-created`](#session-created) | the interview room | a problem starts: after `start-interview`, and after each submitted problem but the last |
+| [`session-resumed`](#session-resumed) | the socket that resumed | after `resume-interview` |
 | [`timer-sync`](#timer-sync) | the session room | every 10 s while active |
 | [`run-result`](#run-result) | the socket that ran | after `run-code` |
 | [`submit-result`](#submit-result) | the socket that submitted | after `submit-code` |
 | [`interviewer-message`](#interviewer-message) | the room (replies, comments, hints) or the socket (guard refusals) | any time during the interview |
-| [`session-ended`](#session-ended) | the session room | submit, timeout, quit, server shutdown |
+| [`session-ended`](#session-ended) | the session room | a problem ends: submit, timeout, quit, server shutdown |
+| [`interview-ended`](#interview-ended) | the interview room | the whole interview is over |
 | [`event-error`](#event-error) | the socket whose event failed | any failed client event |
 
 ### 5.3 Client → server events
 
-Every event below (except `start-session`) first checks that the session **exists, is active and belongs to the logged-in user**:
+Every event below (except `start-interview` and `resume-interview`) first checks that the session **exists, is active and belongs to the logged-in user**:
 
 | Failure | `code` |
 |---|---|
@@ -674,62 +710,61 @@ Every event below (except `start-session`) first checks that the session **exist
 
 ---
 
-#### `start-session`
+#### `start-interview`
 
-Starts a new interview: creates the session, starts the clock, returns the question and starter code.
+Starts a new interview: picks its problems, starts the clock and the first problem.
 
 **Payload**
 
 | Field | Type | Rules |
 |---|---|---|
-| `questionId` | string | ObjectId of a question |
+| `level` | string | `easy`, `medium`, `hard` or `extreme` |
 | `language` | string | One of the 5 languages. **Fixed for the whole interview.** |
 
 ```js
-socket.emit('start-session', { questionId: '6740f1c2a9e3b5d7f8c0aaaa', language: 'python' });
+socket.emit('start-interview', { level: 'hard', language: 'python' });
 ```
 
+| `level` | Problems, in order | Time |
+|---|---|---|
+| `easy` | 1 easy, 1 medium | 40 min |
+| `medium` | 2 medium | 1 hour |
+| `hard` | 1 medium, 1 hard | 1.5 hours |
+| `extreme` | 2 hard | 2 hours |
+
 **What the server does**
-1. Validates, loads the user and the question.
-2. Refuses if this user already has an active interview.
-3. Creates the session in memory and in MongoDB (with a snapshot of the user's name and email).
-4. Starts the timer (45 minutes by default) and joins the socket to the room.
-5. Emits `session-created` to **this socket only**.
+1. Refuses if this user already has an interview running.
+2. Picks one random question per slot that the user has **not solved** (a solved question is never picked again; attempted ones can come back).
+3. Creates the interview in memory and in MongoDB, joins the socket to its room.
+4. Starts problem 1 as a session whose clock is the whole interview's time.
+5. Emits `session-created` to the interview room.
 
 **Reply:** [`session-created`](#session-created)
 
-**Errors** (`event-error` with `event: "start-session"`)
+**Errors** (`event-error` with `event: "start-interview"`)
 
 | `code` | When | Do |
 |---|---|---|
-| `VALIDATION_FAILED` | Missing `questionId` or an unknown `language` | Fix the request |
-| `INVALID_ID` | `questionId` is not an ObjectId | Fix the request |
-| `QUESTION_NOT_FOUND` | No such question | Back to the question list |
-| `LANGUAGE_UNSUPPORTED` | The question has no starter code for this language | Pick another language (all 15 seeded questions support all 5) |
+| `VALIDATION_FAILED` | Unknown `level` or `language` | Fix the request |
+| `INTERVIEW_ALREADY_ACTIVE` | The user already has an interview running. `details: { interviewId }` | `resume-interview` |
+| `NO_QUESTIONS_LEFT` | The user has solved every question of a difficulty this level needs | Offer another level |
 | `USER_GONE` | The account was deleted | Log out |
-| `SESSION_ALREADY_ACTIVE` | The user already has an interview running. `details: { sessionId }` is the running one. | Offer "Resume your interview": `rejoin-session` with `details.sessionId` |
 
-**Next:** show the editor with `initialCode`, start sending telemetry.
+**Next:** show the question and `initialCode`, start sending telemetry.
 
 ---
 
-#### `rejoin-session`
+#### `resume-interview`
 
-Re-attaches a socket to an interview that is still running: after a page refresh, a reconnect, or opening a second tab.
+Re-attaches a socket to the user's running interview: after a page refresh, a reconnect, or opening a second tab. No payload: a user has at most one interview running.
 
-**Payload**
-
-| Field | Type | Rules |
-|---|---|---|
-| `sessionId` | string | UUID |
-
-**What the server does:** joins this socket to the room and replies with the current state. The clock was never paused; it kept running while disconnected.
+**What the server does:** joins this socket to the interview's room and the current problem's room, and replies with the current problem. The clock was never paused. Between two problems (a fraction of a second after a submit) there is no reply: the next `session-created` reaches the socket through the interview room.
 
 **Reply:** [`session-resumed`](#session-resumed)
 
-**Errors:** `VALIDATION_FAILED`, `SESSION_NOT_FOUND` (it ended while you were away, **or the server restarted**: in-memory sessions don't survive a restart), `FORBIDDEN`.
+**Errors:** `NO_ACTIVE_INTERVIEW` (none running: it ended while you were away, it was never started, **or the server restarted**: in-memory interviews don't survive a restart).
 
-**Next:** fetch the question (`GET /api/questions/:questionId`), restore the editor with `currentCode`, restart the countdown from `remainingMs`. On `SESSION_NOT_FOUND`, check `GET /api/sessions/:sessionId` for how it ended.
+**Next:** restore the editor with `currentCode` and the countdown from `remainingMs`. On `NO_ACTIVE_INTERVIEW`, check `GET /api/interviews` for how it ended.
 
 ---
 
@@ -786,7 +821,7 @@ Runs the code against the **public** tests only. Unlimited, but one run at a tim
 | `sessionId` | string | UUID |
 | `code` | string | The whole program. Max 50,000 characters. May be empty. |
 
-No `language` field: it's the one chosen at `start-session`.
+No `language` field: it's the one chosen at `start-interview`.
 
 **What the server does**
 1. Takes the interview's run lock (one run or submit at a time).
@@ -823,15 +858,17 @@ Final answer: runs public **and hidden** tests, then **ends the interview**.
 3. Records the submission and computes [`FinalResults`](#finalresults).
 4. Emits `submit-result` to this socket.
 5. **Always** ends the session as `submitted` (even if grading crashed) and emits `session-ended` to the room.
-6. In the background: the evaluation is written (3-30 s later).
+6. If every test passed, the question is marked **solved** for this user: it is never picked for them again.
+7. Starts the interview's next problem (`session-created`), or ends the interview (`interview-ended { status: "completed" }`, or `"timeout"` if no time is left).
+8. In the background: this problem's evaluation is written (3-30 s later).
 
-**Replies, in this order:** [`submit-result`](#submit-result) → [`session-ended`](#session-ended) `{ status: "submitted" }`
+**Replies, in this order:** [`submit-result`](#submit-result) → [`session-ended`](#session-ended) `{ status: "submitted" }` → `session-created` (next problem) or `interview-ended`
 
 If grading itself fails (Docker down): `session-ended` arrives **first**, then `event-error` with `event: "submit-code"`, and the session has no `finalResults`.
 
 **Errors:** as `run-code`.
 
-**Next:** stop telemetry, go to the result page, poll for the summary ([4.4](#44-sessions)).
+**Next:** the next problem starts (`session-created`), or the interview ends (`interview-ended`). The result page polls for the summary ([4.5](#45-sessions)).
 
 ---
 
@@ -891,49 +928,51 @@ The candidate quits without submitting.
 
 #### `session-created`
 
-**To:** the socket that sent `start-session`.
+**To:** the interview room. Sent when a problem starts: problem 1 after `start-interview`, problem 2 right after problem 1 is submitted.
 
 ```json
 {
   "sessionId": "3f2b8c1e-9a4d-4e57-b0c1-2d6f8e9a7b10",
   "question": { "_id": "6740f1c2a9e3b5d7f8c0aaaa", "title": "Two Sum", "fullQuestion": "...", "...": "see Question" },
   "initialCode": "def two_sum(nums: list[int], target: int) -> list[int]:\n    # Write your solution here\n    pass\n",
-  "timeLimit": 2700000,
-  "startTime": 1763712000000
+  "timeLimit": 5400000,
+  "startTime": 1763712000000,
+  "interview": { "interviewId": "9d0c...", "level": "hard", "problemIndex": 0, "problemCount": 2, "timeLimit": 5400000 }
 }
 ```
 
 | Field | Type | Notes |
 |---|---|---|
-| `sessionId` | string | Keep it: every later event needs it. Store it in `sessionStorage` so a page refresh can `rejoin-session`. |
+| `sessionId` | string | This problem's id. Every per-problem event needs it. |
 | `question` | [`Question`](#question) | The full public question |
-| `initialCode` | string | Starter code in the chosen language. Put it in the editor. |
-| `timeLimit` | number (ms) | Total time (45 min = `2700000` by default) |
-| `startTime` | number (epoch ms) | Server time the clock started. Deadline = `startTime + timeLimit`. |
+| `initialCode` | string | Starter code in the interview's language. Put it in the editor. |
+| `timeLimit` | number (ms) | This problem's clock: the time the interview had left when it started |
+| `startTime` | number (epoch ms) | Server time this problem started |
+| `interview` | object | `problemIndex` is 0-based; `timeLimit` is the whole interview's |
 
-**Do:** render the question and editor, start the local countdown, start the telemetry timer.
+**Do:** render the question and editor (replacing the previous problem), start the local countdown, start the telemetry timer.
 
 ---
 
 #### `session-resumed`
 
-**To:** the socket that sent `rejoin-session`.
+**To:** the socket that sent `resume-interview`.
 
 ```json
 {
   "sessionId": "3f2b8c1e-9a4d-4e57-b0c1-2d6f8e9a7b10",
-  "questionId": "6740f1c2a9e3b5d7f8c0aaaa",
+  "question": { "_id": "6740f1c2a9e3b5d7f8c0aaaa", "title": "Two Sum", "...": "see Question" },
   "language": "python",
   "currentCode": "def two_sum(nums, target):\n    seen = {}\n",
   "timeLimit": 2700000,
   "startTime": 1763712000000,
-  "remainingMs": 1934021
+  "remainingMs": 1934021,
+  "interview": { "interviewId": "9d0c...", "level": "hard", "problemIndex": 1, "problemCount": 2, "timeLimit": 5400000 }
 }
 ```
 
 | Field | Notes |
 |---|---|
-| `questionId` | The question itself is **not** included: `GET /api/questions/:questionId` |
 | `currentCode` | The server's latest copy: the last telemetry `code`, or the last run's code. Up to ~2 s of the newest typing may be missing if it wasn't sent before the disconnect. |
 | `remainingMs` | Time left right now. Prefer this over `startTime + timeLimit - Date.now()`, which depends on the browser clock. |
 
@@ -1076,12 +1115,31 @@ How to show each `status`:
 
 ---
 
+#### `interview-ended`
+
+**To:** the interview room. The whole interview is over; no further event for it will be accepted.
+
+```json
+{ "interviewId": "9d0c...", "status": "completed" }
+```
+
+| `status` | Cause |
+|---|---|
+| `completed` | Every problem was submitted |
+| `timeout` | The clock reached 0 (or no time was left for the next problem) |
+| `abandoned` | `end-session` |
+| `interrupted` | The server restarted |
+
+**Do:** stop telemetry and the countdown, go to the result page (`GET /api/interviews/:interviewId`).
+
+---
+
 #### `event-error`
 
 **To:** the socket whose event failed. See [3.3](#33-socket-errors) for the shape and [10](#10-error-code-reference) for the codes.
 
 ```json
-{ "event": "start-session", "error": "You already have an interview in progress", "code": "SESSION_ALREADY_ACTIVE", "details": { "sessionId": "3f2b8c1e-..." } }
+{ "event": "start-interview", "error": "You already have an interview in progress", "code": "INTERVIEW_ALREADY_ACTIVE", "details": { "interviewId": "9d0c..." } }
 ```
 
 ---
@@ -1372,51 +1430,51 @@ GET /api/auth/me
 
 ### 8.2 Taking an interview
 
-1. `GET /api/questions` → the candidate picks a question and a language.
+1. The candidate picks a level and a language.
 2. Connect the socket (if not connected).
-3. `emit start-session { questionId, language }`
-4. `on session-created` → render; save `sessionId` to `sessionStorage`; start the countdown and the telemetry timer.
-   - `event-error SESSION_ALREADY_ACTIVE` → offer to resume `details.sessionId` (8.4).
+3. `emit start-interview { level, language }`
+4. `on session-created` → render problem 1; start the countdown and the telemetry timer.
+   - `event-error INTERVIEW_ALREADY_ACTIVE` → `emit resume-interview` (8.4).
 5. While coding:
    - `emit telemetry` every 0.5-2 s
    - `on timer-sync` → correct the countdown
    - Run button → `emit run-code` → disable buttons → `on run-result` → show results, re-enable
    - Chat → `emit chat-message` → show it, show "typing…" → `on interviewer-message`
    - `on interviewer-message PROACTIVE_GUIDANCE` → show it in the chat (maybe with a gentle attention cue)
-6. Submit button → confirm ("This ends your interview") → `emit submit-code` → `on submit-result` → `on session-ended submitted`.
-7. Stop telemetry, clear `sessionId`, go to the result page.
+6. Submit button → confirm ("You can't come back to this problem") → `emit submit-code` → `on submit-result` → `on session-ended submitted`.
+   - Not the last problem: `on session-created` → render the next problem (new `sessionId`, same clock).
+   - The last one: `on interview-ended completed`.
+7. Stop telemetry, go to the result page.
 
 ### 8.3 Result page
 
-1. `GET /api/sessions/:sessionId` → show `finalResults`, the final code, the runs.
-2. If `interviewSummary.generatedAt` is missing and the status isn't `interrupted`: show "Writing your evaluation…" and poll every 3 s (snippet in [4.4](#44-sessions)).
-3. `GET /api/chat/:sessionId` → show the conversation.
+1. `GET /api/interviews/:interviewId` → the interview and one session per problem started: `finalResults`, the final code, the runs.
+2. If a problem's `interviewSummary.generatedAt` is missing and its status isn't `interrupted`: show "Writing your evaluation…" and poll every 3 s (snippet in [4.5](#45-sessions)).
+3. `GET /api/chat/:sessionId` per problem → show the conversation.
 
 ### 8.4 Page refresh or reconnect during an interview
 
 ```
 page loads / socket 'connect' fires again
-  └─ sessionStorage has a sessionId?
-       └─ emit rejoin-session { sessionId }
-            ├─ session-resumed → GET /api/questions/:questionId → restore editor (currentCode) and countdown (remainingMs)
-            └─ event-error SESSION_NOT_FOUND → GET /api/sessions/:sessionId
-                    ├─ status ended → result page
-                    └─ 404 → clear sessionId, go home
+  └─ emit resume-interview {}
+       ├─ session-resumed → restore editor (currentCode) and countdown (remainingMs)
+       ├─ no reply → between problems: the next session-created is on its way
+       └─ event-error NO_ACTIVE_INTERVIEW → GET /api/interviews → it ended: result page
 ```
 
-If the reconnect fails with `connect_error TOKEN_EXPIRED`: refresh, `socket.connect()`, and the `connect` handler rejoins.
+If the reconnect fails with `connect_error TOKEN_EXPIRED` (or `NO_TOKEN`: the browser drops the access cookie when it expires): refresh, `socket.connect()`, and the `connect` handler resumes.
 
 ### 8.5 Time runs out
 
-`on session-ended { status: "timeout" }` → stop everything, show "Time's up", go to the result page. Telemetry or runs sent after this get `SESSION_NOT_FOUND`: ignore those.
+`on session-ended { status: "timeout" }` and `interview-ended { status: "timeout" }` → stop everything, show "Time's up", go to the result page. Telemetry or runs sent after this get `SESSION_NOT_FOUND`: ignore those.
 
 ### 8.6 Quitting
 
-Confirm → `emit end-session { sessionId }` → `on session-ended { status: "abandoned" }`.
+Confirm → `emit end-session { sessionId }` → `on session-ended { status: "abandoned" }` → `on interview-ended { status: "abandoned" }`. Problems not reached are never started.
 
 ### 8.7 Server restart
 
-All active interviews receive `session-ended { status: "interrupted" }` just before the server goes down. Then the socket disconnects and socket.io reconnects when the server is back. Show the apology and offer a new interview. Don't try to rejoin.
+All active interviews receive `session-ended { status: "interrupted" }` (and their interview ends as `interrupted`) just before the server goes down. Then the socket disconnects and socket.io reconnects when the server is back. Show the apology and offer a new interview. Don't try to rejoin.
 
 ### 8.8 Logout
 
@@ -1428,7 +1486,8 @@ All active interviews receive `session-ended { status: "interrupted" }` just bef
 
 | What | Value |
 |---|---|
-| Interview length | 45 min (server setting `SESSION_TIME_LIMIT_MS`) |
+| Interview length | By level: 40 min, 1 hour, 1.5 hours, 2 hours |
+| Problems per interview | 2 |
 | `timer-sync` interval | 10 s |
 | Active interviews per user | 1 |
 | Access token / refresh token | 15 min / 7 days |
@@ -1459,7 +1518,7 @@ Every `code` the API can return, in one table.
 | `code` | HTTP | Where | Meaning | Client should |
 |---|---|---|---|---|
 | `VALIDATION_FAILED` | 400 | REST, socket | Input broke a rule; `details` per field | Show the messages next to the fields |
-| `INVALID_ID` | 400 | `GET /api/questions/:id`, `start-session` | Not an ObjectId | Fix the request |
+| `INVALID_ID` | 400 | `GET /api/questions/:id` | Not an ObjectId | Fix the request |
 | `NO_TOKEN` | 401 | 🔒 REST, socket handshake | Not logged in | Login page |
 | `TOKEN_EXPIRED` | 401 | 🔒 REST, socket handshake | Access token older than 15 min | `POST /api/auth/refresh`, retry |
 | `TOKEN_INVALID` | 401 | 🔒 REST, socket handshake | Tampered token | Login page |
@@ -1467,14 +1526,18 @@ Every `code` the API can return, in one table.
 | `REFRESH_MISSING` | 401 | refresh | No refresh cookie | Login page |
 | `REFRESH_INVALID` | 401 | refresh | Refresh token expired or tampered | Login page |
 | `REFRESH_REUSED` | 401 | refresh | Refresh token used twice: every session of the user was revoked | Login page; maybe "You were logged out for security reasons" |
-| `USER_GONE` | 401 | refresh, me, `start-session` | Account deleted | Log out |
+| `USER_GONE` | 401 | refresh, me, `start-interview` | Account deleted | Log out |
 | `FORBIDDEN` | 403 | socket events | Session belongs to another user | Clear the stored `sessionId` |
-| `QUESTION_NOT_FOUND` | 404 | questions, `start-session`, `run-code`, `submit-code` | No such question | Back to the list |
+| `QUESTION_NOT_FOUND` | 404 | questions, `run-code`, `submit-code` | No such question | Back to the dashboard |
 | `SESSION_NOT_FOUND` | 404 | sessions, chat, socket events | No such session, not yours (REST), or no longer active (socket) | REST: "not found". Socket: the interview is over, see 8.4 |
 | `EMAIL_TAKEN` | 409 | register | Email already registered | Suggest logging in |
-| `SESSION_ALREADY_ACTIVE` | 409 | `start-session` | One interview at a time; `details.sessionId` | Offer to resume it |
+| `INTERVIEW_NOT_FOUND` | 404 | `GET /api/interviews/:id` | No such interview, or not yours | "Not found" |
+| `NO_ACTIVE_INTERVIEW` | 404 | `resume-interview` | Nothing running | Back to the dashboard |
+| `INTERVIEW_ALREADY_ACTIVE` | 409 | `start-interview` | One interview at a time; `details.interviewId` | `resume-interview` |
+| `NO_QUESTIONS_LEFT` | 409 | `start-interview` | Every question of a needed difficulty is solved | Offer another level |
+| `SESSION_ALREADY_ACTIVE` | 409 | `start-interview` | A problem session is still running (rare race) | Retry, or `resume-interview` |
 | `RUN_IN_PROGRESS` | 409 | `run-code`, `submit-code` | A run is still going | Keep buttons disabled until the result |
-| `LANGUAGE_UNSUPPORTED` | 400 | `start-session` | No starter code for this language | Pick another language |
+| `LANGUAGE_UNSUPPORTED` | 400 | `start-interview` | No starter code for this language | Pick another language |
 | `RATE_LIMITED` | 429 | register, login | Too many attempts | Show the message; wait `Retry-After` seconds |
 | *(none)* | 500 | anywhere | Unexpected server error: `"Something went wrong"` | Generic error, allow retry |
 
@@ -1486,14 +1549,14 @@ Every `code` the API can return, in one table.
 2. **One refresh at a time.** Two parallel refreshes with the same token log the user out everywhere (`REFRESH_REUSED`).
 3. **Register and login share their rate limit**, and successful attempts count. Testing login 10 times in a row locks you out for 15 minutes.
 4. **The socket doesn't re-check the token** after connecting. An expired token only matters on the next reconnect.
-5. **Don't send `language` with runs.** It's fixed at `start-session`.
+5. **Don't send `language` with runs.** It's fixed at `start-interview`.
 6. **Disable Run and Submit while a run is in flight.** A second click gets `RUN_IN_PROGRESS`.
 7. **Submit always ends the interview**, even if the code fails to compile. Confirm before sending.
 8. **`chat-message` has no direct reply.** Show the candidate's message yourself and wait for `interviewer-message`.
 9. **The interviewer doesn't comment on every run.** Silence after a run is normal (same error again, same result again, success after success).
 10. **`session-resumed` has no question.** Fetch `GET /api/questions/:questionId`.
 11. **Trust `remainingMs`, not the browser clock.** Snap your countdown on every `timer-sync`.
-12. **Interviews don't survive a server restart.** You get `session-ended { status: "interrupted" }` first; a later `rejoin-session` returns `SESSION_NOT_FOUND`.
+12. **Interviews don't survive a server restart.** You get `session-ended { status: "interrupted" }` first; a later `resume-interview` returns `NO_ACTIVE_INTERVIEW`.
 13. **The evaluation is asynchronous.** Poll until `interviewSummary.generatedAt` exists; never for `interrupted`.
 14. **Hidden test details are always `null`.** Show them as "Hidden test N: passed/failed".
 15. **Someone else's session is a 404**, not a 403, on REST. On sockets it's `FORBIDDEN`.
