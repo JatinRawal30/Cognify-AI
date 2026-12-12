@@ -26,3 +26,31 @@ body {
 button, input, select, textarea { font: inherit; color: inherit; }
 
 :focus-visible { outline: 2px solid var(--marker); outline-offset: 2px; }
+
+/* the interview room: the dark palette of the public homepage. Scoped, so the light pages above keep their tokens. */
+[data-theme='room'] {
+  --bg: #1a1a1a;
+  --surface: #262626;
+  --surface-2: #2d2d2d;
+  --bubble: #333333;
+  --edge: #3a3a3a;
+  --text: #eff1f6;
+  --text-dim: #b4b7bd;
+  --text-faded: #8c8e93;
+  --go: #5db867;
+  --accent: #0a84ff;
+  --note: #ffe27a;
+  --note-dark: #f2c94c;
+  --orb: #f2c14b;
+  --ink: #1b2a3a;
+
+  --dur-micro: 140ms;
+  --dur-ui: 240ms;
+  --dur-enter: 480ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* page-to-page cross-fade (React Router's viewTransition) is skipped for people who asked for less motion */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

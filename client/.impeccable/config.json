@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/features/home/home.module.css"
+        ],
+        "createdAt": "2026-12-12T06:33:09.244Z",
+        "reason": "User: the quote's blue left bar is in the supplied mockup (cognify-homepage-dark.png) and they asked for the page to match it exactly"
+      }
+    ]
+  }
+}
