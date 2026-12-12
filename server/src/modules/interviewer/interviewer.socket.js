@@ -44,6 +44,10 @@ export function startInterviewer(io) {
         enqueue({ sessionId, trigger: 'PROACTIVE_GUIDANCE', payload: { helpLevel, stuckIndex, reasoning }, emit: toRoom(io, sessionId) });
     });
 
+    bus.on(EVENTS.EXTERNAL_PASTE, ({ sessionId, text, awayMs }) => {
+        enqueue({ sessionId, trigger: 'PASTE_DETECTED', payload: { pastedText: text, awayMs }, emit: toRoom(io, sessionId) });
+    });
+
     bus.on(EVENTS.CODE_RAN, ({ sessionId, run, prevRun, prevFailureStreak }) => {
         if (!worthCommenting({ run, prevRun, prevFailureStreak })) return;
         enqueue({ sessionId, trigger: 'CODE_RUN', payload: { run, prevRun }, emit: toRoom(io, sessionId) });

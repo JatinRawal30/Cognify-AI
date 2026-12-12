@@ -114,7 +114,7 @@ export type SessionDetail = Omit<SessionListItem, 'questionId' | 'interviewSumma
 export type ChatMessage = {
   role: 'candidate' | 'interviewer';
   text: string;
-  trigger?: 'CANDIDATE_MESSAGE' | 'CODE_RUN' | 'PROACTIVE_GUIDANCE' | 'GUARD'; // interviewer messages only
+  trigger?: 'CANDIDATE_MESSAGE' | 'CODE_RUN' | 'PROACTIVE_GUIDANCE' | 'PASTE_DETECTED' | 'GUARD'; // interviewer messages only
   at: string; // ISO date
 };
 

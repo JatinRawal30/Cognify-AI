@@ -30,6 +30,8 @@ const pasteSchema = z.object({
     timestamp,
     line: position.optional(),
     text: z.string().max(MAX_TEXT),
+    // internal: the text was copied on the interview page. A client that doesn't say is treated as external.
+    source: z.enum(['internal', 'external']).default('external'),
 });
 
 const lineUpdateSchema = z.object({

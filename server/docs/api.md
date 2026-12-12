@@ -676,7 +676,7 @@ socket.on('event-error', (e) => { /* see 3.3 */ });
 |---|---|---|---|
 | [`start-interview`](#start-interview) | `{ level, language }` | `session-created` | `timer-sync`, later `session-ended`, `interview-ended` |
 | [`resume-interview`](#resume-interview) | `{}` | `session-resumed` | |
-| [`telemetry`](#telemetry) | `{ sessionId, code?, edits?, pastes?, lineUpdates?, tabEvents? }` | **none** | proactive `interviewer-message` (indirectly) |
+| [`telemetry`](#telemetry) | `{ sessionId, code?, edits?, pastes?, lineUpdates?, tabEvents? }` | **none** | proactive `interviewer-message` (indirectly); `interviewer-message` (`PASTE_DETECTED`) after a big outside paste |
 | [`run-code`](#run-code) | `{ sessionId, code }` | `run-result` | `interviewer-message` (`CODE_RUN`) |
 | [`submit-code`](#submit-code) | `{ sessionId, code }` | `submit-result` | `session-ended` (`submitted`), then `session-created` (next problem) or `interview-ended` |
 | [`chat-message`](#chat-message) | `{ sessionId, text }` | **none** (reply comes later) | `interviewer-message` |
@@ -801,7 +801,9 @@ socket.emit('telemetry', {
 **What the server does**
 1. `code` replaces the server's copy of the candidate's code (used by the interviewer and the final evaluation).
 2. Each `lineUpdates` entry is stored in that line's history, stamped with the **server's** receive time (detection never trusts the browser clock).
-3. `pastes.length` is added to the paste count; `tabEvents` update the tab-away count and total time away.
+3. Pastes with `source: "external"` are added to the paste count; `tabEvents` update the tab-away count and total time away.
+   - If one of those external pastes has 25 or more non-whitespace characters, the interviewer asks the candidate about it a few seconds later with an `interviewer-message` of trigger `PASTE_DETECTED`. At most one such message every 2 minutes per problem.
+   - A paste within 30 s of a `TAB_RETURN` is linked to that absence: the interviewer is told how long the candidate was away.
 4. Everything is buffered and written to MongoDB every 5 seconds (for replay later).
 
 **Errors:** `VALIDATION_FAILED` (with paths like `lineUpdates.4.metrics.churnRatio`), `SESSION_NOT_FOUND`, `FORBIDDEN`.
@@ -1077,6 +1079,7 @@ How to show each `status`:
 | `CANDIDATE_MESSAGE` | Reply to the candidate's chat message | 2-4 s after an accepted `chat-message` |
 | `CODE_RUN` | Comment on a run | A few seconds after `run-result`, only when the run showed something new |
 | `PROACTIVE_GUIDANCE` | Unprompted hint because detection decided the candidate is stuck | Any time after the first 90 s; at most one per 3 minutes |
+| `PASTE_DETECTED` | Asks the candidate to explain code they pasted from outside the page | A few seconds after a `telemetry` batch with an external paste of 25+ characters; at most one per 2 minutes |
 | `GUARD` | The message was refused, not sent to the LLM | Immediately after `chat-message` |
 
 `GUARD` texts (exact):
@@ -1091,6 +1094,7 @@ How to show each `status`:
 - a chat reply becomes `"Sorry, I missed that — could you say that again?"`
 - a proactive hint becomes the question's written hint for that level
 - a run comment is skipped
+- a paste question becomes `"I see a block of code just landed in your editor. Can you walk me through what it does?"`
 
 **Display:** all triggers except `GUARD` are "Cognify" speaking. Style `GUARD` as a muted system note. You may give `PROACTIVE_GUIDANCE` a subtle highlight, but don't label it a "hint": the product presents one natural interviewer.
 
@@ -1311,7 +1315,7 @@ The final code is the `code` of the last submission. If there are no submissions
 interface ChatMessage {
   role: 'candidate' | 'interviewer';
   text: string;
-  trigger?: 'CANDIDATE_MESSAGE' | 'CODE_RUN' | 'PROACTIVE_GUIDANCE';   // interviewer messages only
+  trigger?: 'CANDIDATE_MESSAGE' | 'CODE_RUN' | 'PROACTIVE_GUIDANCE' | 'PASTE_DETECTED';   // interviewer messages only
   at: string;                         // ISO date
 }
 ```
@@ -1331,6 +1335,7 @@ interface Paste {
   timestamp: number;                  // ≥ 0
   line?: number;                      // integer ≥ 0
   text: string;                       // max 10,000 chars
+  source?: 'internal' | 'external';   // default 'external'. internal = the text was copied on the interview page
 }
 
 interface LineUpdate {
@@ -1377,7 +1382,7 @@ Every 30 s the server looks at the **last 3 minutes** of `lineUpdates` (by serve
 | `activeMs`, `idleMs`, `delayOutlier`, `churnRatio`, `undoCount`, `keystrokeRate` | ✅ | |
 | number of `lineUpdates` per line | ✅ | |
 | `delayMs`, `churnAdded`, `churnDeleted`, `redoCount`, `idleFlag`, `edits`, `content` | | ✅ (replay, analysis) |
-| `pastes` | count only (shown to the LLM) | ✅ |
+| `pastes` | external ones are counted (shown to the LLM); a big external one makes the interviewer ask about it | ✅ |
 | `tabEvents` | count only (shown to the LLM) | ✅ |
 | `code` | the interviewer and the evaluation read it | |
 
@@ -1408,7 +1413,7 @@ Suggested client logic, per line, using Monaco:
 | `telemetry` batch | Every 0.5-2 s **if anything changed**. Don't send empty batches. |
 | `code` | In every batch where the content changed |
 | `tabEvents` | On `visibilitychange`: `TAB_AWAY` when hidden, `TAB_RETURN` (with `durationMs`) when visible again. Send at once. |
-| `pastes` | On Monaco's `onDidPaste`, with the pasted text |
+| `pastes` | On Monaco's `onDidPaste` and on text dropped into the editor, with the pasted text. Set `source` to `"internal"` when the text matches something copied, cut or dragged on the interview page (compare without whitespace: the editor re-indents pastes), otherwise `"external"`. |
 | Stop | On `session-ended`, or when the socket disconnects (buffer locally and send after `session-resumed`, or drop) |
 
 Keep each batch under the limits (500 items per array, 50 changes per edit, 10,000 characters per text). One batch over the limit is rejected as a whole with `VALIDATION_FAILED`.

@@ -6,12 +6,14 @@ const LINE_FLUSH_MS = 5_000; // a line that keeps changing is reported at least 
 const MAX_ITEMS = 500; // per array per batch: the server rejects a bigger batch whole
 const MAX_TEXT = 10_000;
 const MAX_CODE = 50_000;
+const MAX_COPIES = 20; // how many things copied on this page are remembered
 
 export type Range = { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number };
 export type Change = { range: Range; rangeLength: number; text: string };
 
 type Edit = { timestamp: number; changes: Change[] };
-type Paste = { timestamp: number; line: number; text: string };
+// internal: the text was copied on this page (own code, the problem statement, the chat); external: brought in from elsewhere
+type Paste = { timestamp: number; line: number; text: string; source: 'internal' | 'external' };
 type TabEvent = { type: 'TAB_AWAY' | 'TAB_RETURN'; timestamp: number; durationMs?: number };
 type LineUpdate = {
   line: number;
@@ -42,6 +44,7 @@ export class TelemetryCollector {
   private lastKeyAt: number | null = null;
   private pauses: number[] = []; // every delayMs so far, for the outlier check
   private awayAt: number | null = null;
+  private copies: string[] = []; // what was copied on this page, without whitespace, oldest first
 
   private getLine: (line: number) => string;
 
@@ -90,8 +93,20 @@ export class TelemetryCollector {
     for (const changed of [...this.intervals.keys()]) if (changed !== line) this.closeLine(changed, now);
   }
 
+  // text copied, cut or dragged on this page, so pasting it back isn't mistaken for code from outside
+  recordCopy(text: string) {
+    const flat = squash(text);
+    if (!flat) return;
+    this.copies.push(flat);
+    if (this.copies.length > MAX_COPIES) this.copies.shift();
+  }
+
+  // the browser never says where clipboard text came from, so: anything not copied on this page is external.
+  // Whitespace is ignored because the editor re-indents what it pastes.
   recordPaste(line: number, text: string, now: number) {
-    this.pastes.push({ timestamp: now, line, text: text.slice(0, MAX_TEXT) });
+    const flat = squash(text);
+    const source = !flat || this.copies.some((copy) => copy.includes(flat)) ? 'internal' : 'external';
+    this.pastes.push({ timestamp: now, line, text: text.slice(0, MAX_TEXT), source });
   }
 
   recordVisibility(hidden: boolean, now: number) {
@@ -159,3 +174,5 @@ function medianOf(values: number[]) {
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)];
 }
+
+const squash = (text: string) => text.replace(/\s+/g, '');
