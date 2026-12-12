@@ -2,7 +2,7 @@
 .page { max-width: 640px; margin: 0 auto; padding: 32px 20px 64px; color: var(--ink); }
 
 .header { display: flex; justify-content: space-between; align-items: center; }
-.title { margin: 0; font-size: 1.75rem; }
+.title { margin: 28px 0 0; font-size: 1.75rem; }
 
 .section { margin-top: 32px; }
 .heading { margin: 0 0 14px; font-size: 1.125rem; }

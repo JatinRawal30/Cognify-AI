@@ -1,0 +1,4 @@
+.logo { display: inline-block; line-height: 0; vertical-align: middle; }
+.logo svg { height: 100%; width: auto; }
+/* a logo that links home keeps the page's text colour, not the link blue */
+a:has(> .logo) { color: inherit; }

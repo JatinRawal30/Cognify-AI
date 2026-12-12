@@ -6,6 +6,7 @@ import { useAuth } from '../auth/auth.context';
 import { LANGUAGES, LEVEL_NAMES } from '../interview/names';
 import { interviewsApi, sessionsApi } from './sessions.api';
 import styles from './results.module.css';
+import { Logo } from '../../shared/Logo';
 
 const POLL_MS = 3_000;
 const MAX_POLLS = 20; // about a minute; the evaluation usually takes 3-30 s
@@ -90,7 +91,7 @@ export default function ResultsPage() {
   return (
     <div className={styles.page}>
       <header className={styles.topbar}>
-        <Link to="/dashboard" className={styles.brand}>Cognify</Link>
+        <Link to="/dashboard" className={styles.brand}><Logo height={26} /></Link>
         {user && (
           <Link to="/dashboard" aria-label={`${user.name}, go to dashboard`} title={user.name}><Avatar name={user.name} /></Link>
         )}

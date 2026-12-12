@@ -5,6 +5,7 @@ import { useAuth } from '../auth/auth.context';
 import { LANGUAGES, LEVEL_NAMES } from '../interview/names';
 import { interviewsApi } from '../results/sessions.api';
 import styles from './dashboard.module.css';
+import { Logo } from '../../shared/Logo';
 
 // what each level means; the server decides the same (interviews.service.js LEVELS)
 const LEVELS: { id: Level; problems: string; minutes: number }[] = [
@@ -51,9 +52,10 @@ export default function DashboardPage() {
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <h1 className={styles.title}>Hi {user?.name}</h1>
+        <Link to="/"><Logo /></Link>
         <button className={styles.quiet} onClick={handleLogout}>Log out</button>
       </header>
+      <h1 className={styles.title}>Hi {user?.name}</h1>
 
       {running && (
         <p className={styles.running}>
