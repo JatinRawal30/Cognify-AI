@@ -35,11 +35,11 @@ export function ConsolePanel(props: Props) {
       <header className={styles.panelHeader}>
         <div className={styles.tabs} role="tablist">
           <button role="tab" aria-selected={tab === 'testcase'} className={styles.tab} onClick={() => openTab('testcase')}>
-            <Icon name="check" className={styles.iconCode} />Testcase
+            Testcase
           </button>
           <span className={styles.tabDivider} aria-hidden="true" />
           <button role="tab" aria-selected={tab === 'result'} className={styles.tab} onClick={() => openTab('result')}>
-            <Icon name="terminal" className={styles.iconCode} />Test Result
+            Test Result
           </button>
         </div>
         <div className={styles.controls}>

@@ -1,35 +1,28 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels';
-import { Link, useParams } from 'react-router';
+import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { Avatar } from '../../shared/Avatar';
-import { ApiError, type Language, type Question } from '../../shared/types';
+import type { ChatMessage, Language, Level } from '../../shared/types';
 import { useMediaQuery } from '../../shared/useMediaQuery';
 import { useAuth } from '../auth/auth.context';
-import { questionsApi } from '../questions/questions.api';
 import { CodeEditor } from './CodeEditor';
 import { ConsolePanel, type ConsoleTab } from './ConsolePanel';
 import { Countdown } from './Countdown';
 import { Icon } from './icons';
 import { InterviewerPanel } from './InterviewerPanel';
+import { LANGUAGES, LEVEL_NAMES } from './names';
 import { QuestionPanel } from './QuestionPanel';
 import { SessionNotice } from './SessionNotice';
-import { useInterviewSession } from './useInterviewSession';
+import { useInterviewSession, type Problem } from './useInterviewSession';
+import { useStayOnPage } from './useStayOnPage';
 import { useTelemetry, type MonacoEditor } from './useTelemetry';
 import styles from './interview.module.css';
 
-const LANGUAGES: Record<Language, string> = { python: 'Python', javascript: 'JavaScript', java: 'Java', c: 'C', cpp: 'C++' };
-
-// keyed by question, so moving to another interview starts from fresh state and a fresh socket
-export default function InterviewRoute() {
-  const { questionId = '' } = useParams();
-  return <InterviewPage key={questionId} questionId={questionId} />;
-}
-
-function InterviewPage({ questionId }: { questionId: string }) {
-  const { user } = useAuth();
-  const [question, setQuestion] = useState<Question | null>(null);
-  const [error, setError] = useState('');
-  const [language, setLanguage] = useState<Language>('python');
+// /interview?level=hard&language=python starts an interview; /interview alone resumes the running one
+export default function InterviewPage() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [code, setCode] = useState('');
   const [editor, setEditor] = useState<MonacoEditor | null>(null);
 
@@ -45,44 +38,42 @@ function InterviewPage({ questionId }: { questionId: string }) {
   const codeRef = usePanelRef();
   const consoleRef = usePanelRef();
 
-  useEffect(() => {
-    questionsApi.get(questionId)
-      .then((q) => {
-        setQuestion(q);
-        setLanguage('python');
-        setCode(q.canonicalSkeleton.python);
-      })
-      .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not reach the server'));
-  }, [questionId]);
-
-  // starts once the question has loaded; after a refresh it rejoins the running interview and restores its code
-  const session = useInterviewSession(question ? questionId : null, language, (saved) => {
-    setLanguage(saved.language);
-    setCode(saved.currentCode);
+  const level = params.get('level') as Level | null;
+  const language = params.get('language') as Language | null;
+  const session = useInterviewSession(level && language ? { level, language } : null, (startCode) => {
+    setCode(startCode);
+    setConsoleTab('testcase');
+    // once started, a refresh must resume this interview, not start another one
+    if (params.has('level')) navigate('/interview', { replace: true });
   });
   const active = session.state.status === 'active';
   useTelemetry(editor, active, session.sendTelemetry);
+  // no leaving until the interview is over (or couldn't start); the end notice then links out
+  const { status } = session.state;
+  const leaveRefused = useStayOnPage(status === 'starting' || status === 'active' || status === 'between');
 
-  if (error) {
+  const { problem } = session;
+  if (session.state.status === 'none') return <Navigate to="/dashboard" replace />;
+  if (!user) return null; // RequireAuth renders this page only with a user
+
+  const notice = (
+    <SessionNotice state={session.state} onLogIn={() => logout().catch(() => {}).then(() => navigate('/login'))} />
+  );
+
+  if (!problem) {
     return (
       <main className={`${styles.page} ${styles.center}`}>
-        <p role="alert">{error}</p>
-        <Link to="/dashboard">Back to dashboard</Link>
+        <p role="status">Starting your interview…</p>
+        {notice}
       </main>
     );
   }
-  if (!question || !user) return <main className={`${styles.page} ${styles.center}`}>Loading question…</main>;
 
-  function changeLanguage(next: Language) {
-    if (!question) return;
-    const edited = code !== question.canonicalSkeleton[language];
-    if (edited && !window.confirm('Switching language replaces your code with the starter code. Continue?')) return;
-    setLanguage(next);
-    setCode(question.canonicalSkeleton[next]);
-  }
+  const { interview, question } = problem;
+  const isLast = interview.problemIndex + 1 >= interview.problemCount;
 
   function endInterview() {
-    if (window.confirm('End the interview now? You cannot come back to it.')) session.endInterview();
+    if (window.confirm('End the interview now? Problems you have not submitted count as unsolved.')) session.endInterview();
   }
 
   function showResults() {
@@ -96,40 +87,48 @@ function InterviewPage({ questionId }: { questionId: string }) {
   }
 
   function handleSubmit() {
-    if (!window.confirm('Submit your solution? This runs the hidden tests too and ends the interview.')) return;
+    const ask = isLast
+      ? 'Submit your solution? This runs the hidden tests too and ends the interview.'
+      : `Submit problem ${interview.problemIndex + 1}? You can't come back to it, and problem ${interview.problemIndex + 2} starts right away.`;
+    if (!window.confirm(ask)) return;
     session.submit(code);
     showResults();
   }
 
-
   return (
     <div className={styles.page}>
       <header className={styles.topbar}>
-        <Link to="/dashboard" className={styles.brand}>Cognify</Link>
+        <div className={styles.topbarLeft}>
+          <span className={styles.brand}>Cognify</span>
+          <span className={styles.status}>{LEVEL_NAMES[interview.level]} interview</span>
+          <ProblemTabs current={interview.problemIndex} count={interview.problemCount} />
+        </div>
 
         <div className={styles.actions}>
-          <button className={styles.button} onClick={handleRun} disabled={!active || !!session.running}>
+          <button className={`${styles.button} ${styles.run}`} onClick={handleRun} disabled={!active || !!session.running}>
             <Icon name="play" />{session.running === 'run' ? 'Running…' : 'Run'}
           </button>
           <button className={`${styles.button} ${styles.submit}`} onClick={handleSubmit} disabled={!active || !!session.running}>
-            <Icon name="upload" />{session.running === 'submit' ? 'Submitting…' : 'Submit'}
+            <Icon name="arrowUp" />{session.running === 'submit' ? 'Submitting…' : 'Submit'}
           </button>
         </div>
 
         <div className={styles.topbarRight}>
-          {session.state.status === 'starting' && <span className={styles.status}>Starting interview…</span>}
+          {leaveRefused && <span className={styles.status} role="status">Finish or end the interview to leave this page.</span>}
+          {session.state.status === 'between' && <span className={styles.status} role="status">Loading the next problem…</span>}
           {active && !session.connected && <span className={styles.status} role="status">Reconnecting…</span>}
-          {active && session.endsAt && <Countdown endsAt={session.endsAt} />}
+          {session.endsAt && <Countdown endsAt={session.endsAt} />}
           {active && <button className={styles.button} onClick={endInterview}>End interview</button>}
-          <Link to="/dashboard" className={styles.profile} aria-label={`${user.name}, go to dashboard`} title={user.name}>
+          {/* not links: the only way out of an interview is to finish or end it (the notice then links back) */}
+          <span className={styles.profile} title={user.name}>
             <Avatar name={user.name} />
-          </Link>
+          </span>
         </div>
       </header>
 
       <Group className={styles.workspace} orientation={narrow ? 'vertical' : 'horizontal'}>
         <Panel id="question" defaultSize="33%" minSize="20%">
-          <QuestionPanel question={question} />
+          <QuestionPanel key={problem.sessionId} question={question} />
         </Panel>
 
         <Separator className={styles.separator} />
@@ -146,20 +145,11 @@ function InterviewPage({ questionId }: { questionId: string }) {
             >
               <section className={styles.panel} aria-label="Code editor">
                 <header className={styles.panelHeader}>
-                  <h2 className={styles.panelTitle}><Icon name="code" className={styles.iconCode} />Code</h2>
-                  <select
-                    className={styles.select}
-                    value={language}
-                    onChange={(e) => changeLanguage(e.target.value as Language)}
-                    aria-label="Language"
-                    disabled={active} // the server grades in the language the interview started with
-                    title={active ? 'The language is fixed once the interview starts' : undefined}
-                  >
-                    {Object.entries(LANGUAGES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-                  </select>
+                  <h2 className={styles.panelTitle}>Code</h2>
+                  <span className={styles.lang} title="Chosen when the interview started">{LANGUAGES[problem.language]}</span>
                 </header>
                 <div className={styles.panelBody}>
-                  <CodeEditor language={language} value={code} onChange={setCode} onReady={setEditor} />
+                  <CodeEditor language={problem.language} value={code} onChange={setCode} onReady={setEditor} />
                 </div>
               </section>
             </Panel>
@@ -176,6 +166,7 @@ function InterviewPage({ questionId }: { questionId: string }) {
               onResize={() => setConsoleCollapsed(consoleRef.current?.isCollapsed() ?? false)}
             >
               <ConsolePanel
+                key={problem.sessionId}
                 tests={question.publicTests}
                 tab={consoleTab}
                 onTabChange={setConsoleTab}
@@ -209,7 +200,7 @@ function InterviewPage({ questionId }: { questionId: string }) {
             collapsed={chatCollapsed}
             onMinimize={() => chatRef.current?.collapse()}
             onExpand={() => chatRef.current?.expand()}
-            messages={session.messages}
+            messages={[welcome(user.name, problem), ...session.messages]}
             typing={session.typing}
             canSend={active && !session.chatPaused}
             onSend={session.sendChat}
@@ -217,7 +208,57 @@ function InterviewPage({ questionId }: { questionId: string }) {
         </Panel>
       </Group>
 
-      <SessionNotice state={session.state} result={session.result} onReplaceOther={session.replaceOther} />
+      {notice}
     </div>
+  );
+}
+
+// The interviewer's opening message for each problem. Built here rather than by the server, so it is always
+// the same and comes back after a refresh; it is not part of the saved conversation.
+function welcome(name: string, { question, interview }: Problem): ChatMessage {
+  const minutes = Math.round(interview.timeLimit / 60_000);
+  const text = interview.problemIndex === 0
+    ? [
+      `Hi ${name.split(/\s+/)[0]}, I'll be your interviewer today. This is a ${LEVEL_NAMES[interview.level].toLowerCase()} interview: ${interview.problemCount} problems in ${minutes} minutes, one after the other. We start with ${question.title}.`,
+      '',
+      'How this works:',
+      '• Talk me through your thinking. I care about how you get there, not just the final code.',
+      "• I won't write the code for you, but you can ask me to clarify the problem or check an idea.",
+      '• Run tests your code against the examples, as often as you like.',
+      "• Submit runs the hidden tests and moves you to the next problem. You can't go back, so submit when you're done.",
+      "• If you seem stuck, I'll check in with a nudge.",
+      '',
+      'When you are ready, tell me how you would approach the problem.',
+    ]
+    : [
+      `That's problem ${interview.problemIndex} done. Next up: ${question.title}. The clock keeps running, so use the time that's left.`,
+      '',
+      'Same as before: walk me through your approach first.',
+    ];
+  return { role: 'interviewer', at: '', text: text.join('\n') };
+}
+
+// one tab per problem: submitted ones are ticked, the current one is highlighted, later ones stay locked
+// until the one before is submitted. There is no going back, so the tabs show progress and aren't clickable.
+function ProblemTabs({ current, count }: { current: number; count: number }) {
+  return (
+    <ol className={styles.steps} aria-label="Problems">
+      {Array.from({ length: count }, (_, i) => {
+        const state = i < current ? 'done' : i === current ? 'current' : 'locked';
+        return (
+          <li
+            key={i}
+            className={`${styles.step} ${state === 'done' ? styles.stepDone : ''} ${state === 'locked' ? styles.stepLocked : ''}`}
+            aria-current={state === 'current' ? 'step' : undefined}
+            title={state === 'locked' ? `Submit problem ${i} to unlock` : state === 'done' ? 'Submitted' : undefined}
+          >
+            {state === 'done' && <Icon name="check" />}
+            {state === 'locked' && <Icon name="lock" />}
+            Problem {i + 1}
+            {state !== 'current' && <span className={styles.srOnly}>{state === 'done' ? ' (submitted)' : ' (locked)'}</span>}
+          </li>
+        );
+      })}
+    </ol>
   );
 }

@@ -121,7 +121,6 @@ Read from `server/.env` (see `server/.env.example`) by `src/config/index.js`.
 | `GEMINI_API_KEY` | Google Gemini API key | No (LLM features fall back without it) | none |
 | `GEMINI_FAST_MODEL` | Model for stuck detection; fallback for the main model | No | `gemini-3.5-flash-lite` |
 | `GEMINI_MAIN_MODEL` | Model for interviewer replies and evaluation; fallback for the fast model | No | `gemini-3.5-flash` |
-| `SESSION_TIME_LIMIT_MS` | Interview length in milliseconds | No | `2700000` (45 min) |
 | `NODE_ENV` | `production` marks auth cookies `Secure` (HTTPS only) | No | unset |
 
 Detection tuning (weights, thresholds, intervals) is not configured through env vars. It lives in `src/config/defaults.js`.
@@ -187,11 +186,13 @@ sequenceDiagram
 | GET | `/api/auth/me` | Current user | Yes |
 | GET | `/api/questions` | Question catalogue, easy first | No |
 | GET | `/api/questions/:id` | One question (no hidden tests or harnesses) | No |
-| GET | `/api/sessions` | The user's interviews, newest first (`?page=&limit=`) | Yes |
-| GET | `/api/sessions/:sessionId` | One interview with submissions and evaluation | Yes |
-| GET | `/api/chat/:sessionId` | Interviewer chat transcript for an interview | Yes |
+| GET | `/api/interviews` | The user's interviews, newest first (`?page=&limit=`) | Yes |
+| GET | `/api/interviews/:interviewId` | One interview with each problem's submissions and evaluation | Yes |
+| GET | `/api/sessions` | The user's problem sessions, newest first (`?page=&limit=`) | Yes |
+| GET | `/api/sessions/:sessionId` | One problem session with submissions and evaluation | Yes |
+| GET | `/api/chat/:sessionId` | Interviewer chat transcript for one problem | Yes |
 
-The interview itself runs over Socket.io on the same host and port. Client events: `start-session`, `rejoin-session`, `telemetry`, `run-code`, `submit-code`, `chat-message`, `end-session`. Server events: `session-created`, `session-resumed`, `timer-sync`, `run-result`, `submit-result`, `interviewer-message`, `session-ended`, `event-error`.
+The interview itself runs over Socket.io on the same host and port. An interview is 2 problems on one clock, picked by level (easy 40 min, medium 1 h, hard 1.5 h, extreme 2 h) from questions the user hasn't solved yet; each problem is its own session. Client events: `start-interview`, `resume-interview`, `telemetry`, `run-code`, `submit-code`, `chat-message`, `end-session`. Server events: `session-created`, `session-resumed`, `timer-sync`, `run-result`, `submit-result`, `interviewer-message`, `session-ended`, `interview-ended`, `event-error`.
 
 Errors use one shape: `{ "error": "message", "code": "MACHINE_CODE", "details": ... }` (`details` only on validation errors). 5xx errors return `{ "error": "Something went wrong" }`.
 

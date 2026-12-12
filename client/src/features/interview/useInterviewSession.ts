@@ -1,30 +1,37 @@
 import { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import { API_URL } from '../../shared/api';
-import type { ChatMessage, Language, RunResult } from '../../shared/types';
+import { API_URL, LOGIN_EXPIRED, refreshLogin } from '../../shared/api';
+import type { ChatMessage, InterviewInfo, InterviewStatus, Language, Level, Question, RunResult } from '../../shared/types';
+import { sessionsApi } from '../results/sessions.api';
 import type { TelemetryBatch } from './telemetry';
-
-export type EndReason = 'submitted' | 'timeout' | 'abandoned' | 'interrupted';
 
 export type SessionState =
   | { status: 'starting' }
   | { status: 'active'; sessionId: string }
-  | { status: 'elsewhere'; sessionId: string; questionId: string } // an interview for another question is running
-  | { status: 'ended'; sessionId: string; reason: EndReason | null } // null: it ended while we were disconnected
-  | { status: 'failed'; message: string };
+  | { status: 'between' } // a problem was submitted; the server is starting the next one
+  | { status: 'ended'; interviewId: string; reason: InterviewStatus | null } // null: it ended while we were away
+  | { status: 'none' } // nothing to resume: the page was opened without starting an interview
+  | { status: 'failed'; message: string; needsLogin?: boolean };
 
-type Restored = { language: Language; currentCode: string };
-type Resumed = Restored & { sessionId: string; questionId: string; remainingMs: number };
+// the problem on screen
+export type Problem = {
+  sessionId: string;
+  question: Question;
+  language: Language;
+  interview: InterviewInfo;
+};
+
+type Created = { sessionId: string; question: Question; initialCode: string; timeLimit: number; interview: InterviewInfo };
+type Resumed = { sessionId: string; question: Question; language: Language; currentCode: string; remainingMs: number; interview: InterviewInfo };
 type InterviewerMessage = { text: string; trigger: NonNullable<ChatMessage['trigger']>; retryAfterMs?: number };
-type SocketError = { event: string; error: string; code?: string; details?: { sessionId?: string } };
+type SocketError = { event: string; error: string; code?: string };
 
-const AUTH_ERRORS = ['NO_TOKEN', 'TOKEN_EXPIRED', 'TOKEN_INVALID'];
-
-// One socket per interview page. Starts the session (or rejoins the one already running after a refresh),
-// rejoins after a dropped connection, and keeps the countdown in step with the server.
-// questionId is null until the question has loaded, so a session never starts for a page that failed.
-export function useInterviewSession(questionId: string | null, language: Language, onRestore: (r: Restored) => void) {
+// One socket per interview page. `start` (level + language) starts a new interview; without it, or after a
+// refresh, it resumes the one already running. Problems follow one another on the same socket: the server
+// starts the next one when a problem is submitted. onProblem gets the code to put in the editor.
+export function useInterviewSession(start: { level: Level; language: Language } | null, onProblem: (code: string) => void) {
   const [state, setState] = useState<SessionState>({ status: 'starting' });
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [endsAt, setEndsAt] = useState<number | null>(null);
   const [connected, setConnected] = useState(false);
   const [running, setRunning] = useState<'run' | 'submit' | null>(null);
@@ -35,45 +42,109 @@ export function useInterviewSession(questionId: string | null, language: Languag
   const [chatPaused, setChatPaused] = useState(false); // after a GUARD refusal, until retryAfterMs passes
   const socketRef = useRef<Socket | null>(null);
   const sessionIdRef = useRef<string | null>(null);
-  const restartAfterEnd = useRef(false);
 
-  // the socket handlers are attached once; they read the latest values from here
-  const latest = useRef({ language, onRestore });
+  // read once: the page drops level/language from the URL after starting, and that must not restart anything
+  const startRef = useRef(start);
+  const onProblemRef = useRef(onProblem);
   useEffect(() => {
-    latest.current = { language, onRestore };
+    onProblemRef.current = onProblem;
   });
 
   useEffect(() => {
-    if (!questionId) return;
     const socket = io(API_URL, { withCredentials: true, transports: ['websocket'] });
     socketRef.current = socket;
     let disposed = false;
-    let joined = false; // the first join restores the saved code; a later rejoin keeps what is in the editor
+    let begun = false; // a problem has been shown: from now on, reconnecting always resumes
+    let triedRefresh = false; // one refresh per connection attempt, so a broken login can't loop
+    let interviewId = '';
+    let current: Problem | null = null;
 
-    const start = () => socket.emit('start-session', { questionId, language: latest.current.language });
-    const rejoin = (sessionId: string) => socket.emit('rejoin-session', { sessionId });
-    const activate = (sessionId: string, remainingMs: number) => {
-      joined = true;
-      sessionIdRef.current = sessionId;
+    const resume = () => socket.emit('resume-interview', {});
+
+    // a new problem on screen: fresh editor, chat and results
+    const show = (next: Problem, code: string, remainingMs: number) => {
+      begun = true;
+      interviewId = next.interview.interviewId;
+      const isNew = next.sessionId !== current?.sessionId;
+      current = next;
+      sessionIdRef.current = next.sessionId;
       setEndsAt(Date.now() + remainingMs);
-      setState({ status: 'active', sessionId });
+      setState({ status: 'active', sessionId: next.sessionId });
+      if (!isNew) return; // a reconnect to the same problem keeps what is on screen
+      setProblem(next);
+      onProblemRef.current(code);
+      setMessages([]);
+      setResult(null);
+      setRunError('');
+      setTyping(false);
     };
-    const end = (reason: EndReason | null) => {
-      const sessionId = sessionIdRef.current ?? '';
+
+    const end = (reason: InterviewStatus | null) => {
       sessionIdRef.current = null;
       setEndsAt(null);
-      setState({ status: 'ended', sessionId, reason });
+      setRunning(null);
+      setState({ status: 'ended', interviewId, reason });
     };
 
     socket.on('connect', () => {
+      triedRefresh = false;
       setConnected(true);
-      if (sessionIdRef.current) rejoin(sessionIdRef.current);
-      else start();
+      const s = startRef.current;
+      if (!begun && s) socket.emit('start-interview', s);
+      else resume();
     });
     socket.on('disconnect', () => {
       setConnected(false);
       setRunning(null); // a result is sent only to the socket that asked, so it is lost with the connection
     });
+
+    socket.on('connect_error', async (err) => {
+      if (!LOGIN_EXPIRED.includes(err.message) && err.message !== 'TOKEN_INVALID') return; // network or server down: socket.io keeps retrying
+      if (LOGIN_EXPIRED.includes(err.message) && !triedRefresh) {
+        triedRefresh = true;
+        const refreshed = await refreshLogin();
+        if (disposed) return;
+        if (refreshed) return void socket.connect(); // socket.io does not retry after an auth rejection
+      }
+      setState({ status: 'failed', message: 'Your login has expired. Log in again to continue.', needsLogin: true });
+    });
+
+    socket.on('session-created', (s: Created) => {
+      const language = startRef.current?.language ?? current?.language ?? 'python'; // fixed for the whole interview
+      show({ sessionId: s.sessionId, question: s.question, language, interview: s.interview }, s.initialCode, s.timeLimit);
+    });
+
+    socket.on('session-resumed', (s: Resumed) => {
+      const isNew = s.sessionId !== current?.sessionId;
+      show({ sessionId: s.sessionId, question: s.question, language: s.language, interview: s.interview }, s.currentCode, s.remainingMs);
+      if (isNew) restoreChat(s.sessionId);
+    });
+
+    // after a refresh the chat is gone from memory; the server keeps it, so load it back.
+    // A message that arrived over the socket while this loads can also be in the history: keep it once.
+    const restoreChat = (sessionId: string) => {
+      sessionsApi.chat(sessionId)
+        .then((history) => {
+          if (disposed) return;
+          const seen = new Set(history.map((m) => `${m.role}:${m.text}`));
+          setMessages((live) => [...history, ...live.filter((m) => !seen.has(`${m.role}:${m.text}`))]);
+        })
+        .catch(() => {}); // the interview works without it; only the old messages are missing
+    };
+
+    socket.on('timer-sync', ({ remainingMs }: { remainingMs: number }) => setEndsAt(Date.now() + remainingMs));
+
+    // one problem ended. Submitted with more to go: the next one is on its way. Anything else ends the interview.
+    socket.on('session-ended', ({ sessionId, status }: { sessionId: string; status: string }) => {
+      if (sessionId !== current?.sessionId) return;
+      sessionIdRef.current = null;
+      const last = current.interview.problemIndex + 1 >= current.interview.problemCount;
+      if (status === 'submitted' && !last) return setState({ status: 'between' });
+      end(status === 'submitted' ? 'completed' : (status as InterviewStatus));
+    });
+
+    // the final word on how the interview ended (e.g. 'timeout' when no time was left for the next problem)
+    socket.on('interview-ended', ({ status }: { status: InterviewStatus }) => end(status));
 
     let runId = 0;
     const showResult = (r: RunResult) => {
@@ -94,42 +165,15 @@ export function useInterviewSession(questionId: string | null, language: Languag
       }
     });
 
-    socket.on('connect_error', async (err) => {
-      if (!AUTH_ERRORS.includes(err.message)) return; // network or server down: socket.io keeps retrying
-      if (err.message === 'TOKEN_EXPIRED') {
-        const refreshed = await fetch(`${API_URL}/api/auth/refresh`, { method: 'POST', credentials: 'include' });
-        if (disposed) return;
-        if (refreshed.ok) return void socket.connect(); // socket.io does not retry after an auth rejection
-      }
-      setState({ status: 'failed', message: 'Your login has expired. Log in again to continue.' });
-    });
-
-    socket.on('session-created', (s: { sessionId: string; timeLimit: number }) => activate(s.sessionId, s.timeLimit));
-
-    socket.on('session-resumed', (s: Resumed) => {
-      if (s.questionId !== questionId) return setState({ status: 'elsewhere', sessionId: s.sessionId, questionId: s.questionId });
-      if (!joined) latest.current.onRestore({ language: s.language, currentCode: s.currentCode });
-      activate(s.sessionId, s.remainingMs);
-    });
-
-    socket.on('timer-sync', ({ remainingMs }: { remainingMs: number }) => setEndsAt(Date.now() + remainingMs));
-
-    socket.on('session-ended', ({ sessionId, status }: { sessionId: string; status: EndReason }) => {
-      if (restartAfterEnd.current) {
-        restartAfterEnd.current = false;
-        return start();
-      }
-      if (sessionId === sessionIdRef.current) end(status);
-    });
-
     socket.on('event-error', (e: SocketError) => {
-      if (e.event === 'start-session' && e.code === 'SESSION_ALREADY_ACTIVE' && e.details?.sessionId) {
-        return rejoin(e.details.sessionId);
+      if (e.event === 'start-interview') {
+        if (e.code === 'INTERVIEW_ALREADY_ACTIVE') return resume(); // e.g. a refresh before the URL was cleaned up
+        return setState({ status: 'failed', message: e.error });
       }
-      if (e.event === 'rejoin-session' && e.code === 'SESSION_NOT_FOUND') {
-        return joined ? end(null) : start(); // never joined: the old one just ended, so start fresh
+      if (e.event === 'resume-interview') {
+        if (e.code !== 'NO_ACTIVE_INTERVIEW') return setState({ status: 'failed', message: e.error });
+        return begun ? end(null) : setState({ status: 'none' });
       }
-      if (e.event === 'start-session' || e.event === 'rejoin-session') setState({ status: 'failed', message: e.error });
       if (e.event === 'chat-message') {
         setTyping(false);
         setMessages((prev) => [...prev, { role: 'interviewer', text: e.error, trigger: 'GUARD', at: new Date().toISOString() }]);
@@ -143,11 +187,11 @@ export function useInterviewSession(questionId: string | null, language: Languag
     return () => {
       disposed = true;
       clearTimeout(pauseTimer);
-      socket.disconnect(); // leaving the page does not end the interview: coming back rejoins it
+      socket.disconnect(); // leaving the page does not end the interview: coming back resumes it
       socketRef.current = null;
       sessionIdRef.current = null;
     };
-  }, [questionId]);
+  }, []);
 
   function execute(kind: 'run' | 'submit', code: string) {
     if (!sessionIdRef.current || running) return;
@@ -173,19 +217,13 @@ export function useInterviewSession(questionId: string | null, language: Languag
     return true;
   }
 
+  // ends the current problem as abandoned, which ends the whole interview
   function endInterview() {
     if (sessionIdRef.current) socketRef.current?.emit('end-session', { sessionId: sessionIdRef.current });
   }
 
-  // end the interview running for another question, then start this one
-  function replaceOther() {
-    if (state.status !== 'elsewhere') return;
-    restartAfterEnd.current = true;
-    socketRef.current?.emit('end-session', { sessionId: state.sessionId });
-  }
-
   return {
-    state, endsAt, connected, endInterview, replaceOther,
+    state, problem, endsAt, connected, endInterview,
     running, result, runError,
     messages, typing, chatPaused, sendChat,
     sendTelemetry,

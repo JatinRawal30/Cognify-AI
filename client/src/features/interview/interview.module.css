@@ -9,7 +9,7 @@
   --text: rgba(239, 241, 246, 0.9);
   --text-faded: rgba(239, 241, 246, 0.55);
   --go: #2cbb5d;           /* submit */
-  --accent: #0a84ff;       /* drag line, own messages */
+  --accent: #3b82f6;       /* drag line, own messages, send */
 
   color-scheme: dark;      /* dark native scrollbars and select menus */
   height: 100dvh;
@@ -31,10 +31,31 @@
   padding: 6px 12px;
 }
 
-.brand { justify-self: start; color: var(--text); font-weight: 800; text-decoration: none; letter-spacing: -0.01em; }
+.topbarLeft { display: flex; align-items: center; gap: 14px; min-width: 0; }
+
+/* problem tabs: progress through the interview */
+.steps { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  color: var(--text-faded);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.step[aria-current='step'] { background: var(--fill); color: var(--text); }
+.stepDone svg { color: var(--go); }
+.stepLocked { opacity: 0.55; cursor: not-allowed; }
+
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.brand { color: var(--text); font-size: 1.0625rem; font-weight: 800; text-decoration: none; letter-spacing: -0.01em; }
 .actions { display: flex; gap: 8px; }
 .topbarRight { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
 .profile { display: flex; border-radius: 50%; }
+.profile > * { width: 32px; height: 32px; background: #fff; color: #1a1a1a; }
 
 .button {
   display: inline-flex;
@@ -52,17 +73,18 @@
 .button:hover { background: var(--fill-hover); }
 .button:disabled { opacity: 0.5; cursor: default; }
 
+.run svg { fill: currentColor; }
 .submit { color: var(--go); }
 
-.send { background: var(--accent); color: #fff; }
-.send:hover:not(:disabled) { background: #2b95ff; }
+.send { flex: none; padding: 7px 16px; border-radius: 8px; background: var(--accent); color: #fff; }
+.send:hover:not(:disabled) { background: #5b96f7; }
 
 
 a.button { text-decoration: none; }
 
 .status { color: var(--text-faded); font-size: 0.8125rem; }
 
-.countdown { font-family: var(--mono); font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+.countdown { font-family: var(--mono); font-size: 1rem; color: var(--text); font-variant-numeric: tabular-nums; }
 .countdownLow { color: #f63737; }
 
 /* shown when the interview can't continue: ended, failed to start, or another one is running */
@@ -87,27 +109,36 @@ a.button { text-decoration: none; }
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--surface);
 }
 
 .panelHeader {
   flex: none;
-  height: 36px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 6px 0 12px;
-  background: var(--surface-2);
+  padding: 0 8px 0 14px;
+  background: #2d2d2d;
+  border-bottom: 1px solid var(--edge);
 }
 
-/* header reads like a tab: coloured icon + label */
-.panelTitle { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 0.875rem; font-weight: 600; }
-.panelTitle svg { flex: none; }
-.iconDescription { color: #0a84ff; }
-.iconCode { color: var(--go); }
-.iconChat { color: #bf8cff; }
+.panelTitle { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 0.9375rem; font-weight: 700; }
+
+/* the code panel's language, on the right of its header */
+.lang { color: var(--text-faded); font-family: var(--mono); font-size: 0.8125rem; text-transform: lowercase; }
+
+/* the interviewer's face in the chat header: a yellow dot in a ring */
+.interviewerDot {
+  width: 10px;
+  height: 10px;
+  margin: 0 2px;
+  border-radius: 50%;
+  background: #fbbf24;
+  box-shadow: 0 0 0 3px #262626, 0 0 0 4.5px rgba(251, 191, 36, 0.45);
+}
 .panelBody { flex: 1; min-height: 0; }
 
 /* the gap between panels is the drag handle; a line appears on hover and while dragging */
@@ -127,7 +158,7 @@ a.button { text-decoration: none; }
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
+  padding: 4px 10px;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -137,7 +168,7 @@ a.button { text-decoration: none; }
   cursor: pointer;
 }
 .tab:hover { background: var(--fill); }
-.tab[aria-selected='true'] { color: var(--text); }
+.tab[aria-selected='true'] { color: var(--text); font-weight: 700; }
 .tabDivider { width: 1px; height: 14px; background: var(--edge); }
 
 .console { overflow-y: auto; padding: 14px 18px; }
@@ -145,17 +176,20 @@ a.button { text-decoration: none; }
 
 .cases { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .case {
-  padding: 4px 12px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--fill);
   color: var(--text-faded);
+  font-family: var(--mono);
   font-size: 0.8125rem;
-  font-weight: 500;
   cursor: pointer;
 }
-.case:hover { background: var(--fill); color: var(--text); }
-.case[aria-pressed='true'] { background: var(--fill); color: var(--text); }
+.case:hover { background: var(--fill-hover); color: var(--text); }
+.case[aria-pressed='true'] { border-color: var(--edge); background: var(--fill-hover); color: var(--text); }
 
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .fieldLabel { font-size: 0.75rem; color: var(--text-faded); }
@@ -170,15 +204,16 @@ a.button { text-decoration: none; }
 
 /* test result */
 .verdictLine { display: flex; align-items: baseline; gap: 12px; margin: 0 0 14px; }
-.verdict { margin: 0 0 14px; font-size: 1.125rem; font-weight: 600; }
+.verdict { margin: 0 0 14px; font-size: 1.25rem; font-weight: 700; }
 .verdictLine .verdict { margin: 0; }
 .verdictGood { color: var(--go); }
 .verdictBad { color: #f63737; }
 .errorText { color: #f8807f; }
 pre.fieldValue { margin: 0; white-space: pre-wrap; }
-.dotGood, .dotBad { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; vertical-align: middle; }
-.dotGood { background: var(--go); }
-.dotBad { background: #f63737; }
+/* pass/fail mark on each case chip */
+.markGood, .markBad { font-weight: 700; }
+.markGood { color: var(--go); }
+.markBad { color: #f63737; }
 
 /* ---------- question ---------- */
 .question { overflow-y: auto; padding: 20px 22px 40px; }
@@ -244,15 +279,17 @@ pre.fieldValue { margin: 0; white-space: pre-wrap; }
 .iconButton:hover { background: var(--fill); color: var(--text); }
 .select:hover { background: var(--fill); color: var(--text); }
 
-.messages { height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.messages { height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 16px 14px; }
 
 .empty { margin: 0; color: var(--text-faded); font-size: 0.875rem; }
 
 .message {
-  max-width: 90%;
-  padding: 8px 12px;
-  border-radius: 10px;
-  font-size: 0.875rem;
+  max-width: 88%;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -262,30 +299,51 @@ pre.fieldValue { margin: 0; white-space: pre-wrap; }
 /* a refused message: a quiet system note, not a chat bubble */
 .system { align-self: center; max-width: 100%; padding: 2px 8px; background: none; color: var(--text-faded); font-size: 0.8125rem; font-style: italic; text-align: center; }
 
-.typing { margin: 0; color: var(--text-faded); font-size: 0.8125rem; }
+/* three dots that pulse while the interviewer writes */
+.typing { align-self: flex-start; display: flex; gap: 5px; padding: 14px 16px; border-radius: 12px; background: var(--surface-2); }
+.typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--text-faded); animation: typing 1.2s infinite ease-in-out; }
+.typing span:nth-child(2) { animation-delay: 0.15s; }
+.typing span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes typing { 0%, 60%, 100% { opacity: 0.35; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .typing span { animation: none; } }
 
 .input:disabled { opacity: 0.6; cursor: not-allowed; }
 
 /* a hint the interviewer gave unasked: a sticky note */
 .hint {
   align-self: flex-start;
-  border-radius: 2px;
-  background: #ffe27a;
-  color: #1b2a3a;
-  transform: rotate(-0.8deg);
+  border-radius: 3px;
+  background: #fde68a;
+  color: #1f1a0e;
+  transform: rotate(-1deg);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
 }
 
-.composer { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 10px; border-top: 1px solid var(--edge); }
+/* one rounded box holding the input and the Send button */
+.composer {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 0 12px 12px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--ws-bg);
+}
+.composer:focus-within { border-color: var(--accent); }
 
 .input {
   flex: 1;
   resize: none;
-  padding: 8px 10px;
-  border: 1px solid var(--edge);
-  border-radius: 6px;
-  background: var(--ws-bg);
-  font-size: 0.875rem;
+  padding: 6px 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 0.9375rem;
+  line-height: 1.4;
 }
+.input::placeholder { color: var(--text-faded); }
 
 /* collapsed chat: a slim strip you click to open */
 .rail {
@@ -297,7 +355,7 @@ pre.fieldValue { margin: 0; white-space: pre-wrap; }
   gap: 12px;
   padding: 12px 0;
   border: none;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--surface);
   color: var(--text-faded);
   cursor: pointer;

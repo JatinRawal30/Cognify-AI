@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import type { ChatMessage } from '../../shared/types';
-import { Icon } from './icons';
 import styles from './interview.module.css';
 
 type Props = {
@@ -48,7 +47,7 @@ export function InterviewerPanel({ collapsed, onMinimize, onExpand, messages, ty
   return (
     <aside className={styles.panel} aria-label="Interviewer chat">
       <header className={styles.panelHeader}>
-        <h2 className={styles.panelTitle}><Icon name="chat" className={styles.iconChat} />Interviewer</h2>
+        <h2 className={styles.panelTitle}><span className={styles.interviewerDot} aria-hidden="true" />Interviewer</h2>
         <button className={styles.iconButton} onClick={onMinimize} aria-label="Minimize chat" title="Minimize">
           <Chevron direction="right" />
         </button>
@@ -64,7 +63,7 @@ export function InterviewerPanel({ collapsed, onMinimize, onExpand, messages, ty
           {messages.map((m, i) => (
             <p key={i} className={`${styles.message} ${messageClass(m)}`}>{m.text}</p>
           ))}
-          {typing && <p className={styles.typing}>Cognify is typing…</p>}
+          {typing && <p className={styles.typing} role="img" aria-label="The interviewer is typing"><span /><span /><span /></p>}
           <div ref={endRef} />
         </div>
       </div>
@@ -72,13 +71,13 @@ export function InterviewerPanel({ collapsed, onMinimize, onExpand, messages, ty
       <form className={styles.composer} onSubmit={send}>
         <textarea
           className={styles.input}
-          rows={2}
+          rows={1}
           value={draft}
           maxLength={MAX_LENGTH}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={handleKeyDown}
           disabled={!canSend}
-          placeholder={canSend ? 'Message the interviewer' : 'Chat is paused'}
+          placeholder={canSend ? 'Ask your interviewer…' : 'Chat is paused'}
           aria-label="Message the interviewer"
         />
         <button className={`${styles.button} ${styles.send}`} disabled={!canSend || !draft.trim()}>Send</button>

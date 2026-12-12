@@ -2,9 +2,11 @@
 // shortcut: lost on restart and not shared across instances, move to Redis if we run more than one server
 const sessions = new Map();
 
-export function createSessionState({ sessionId, userId, questionId, language, difficulty, initialCode, timeLimit }) {
+export function createSessionState({ sessionId, interviewId, problemIndex, userId, questionId, language, difficulty, initialCode, timeLimit }) {
     const state = {
         sessionId,
+        interviewId,
+        problemIndex,
         userId,
         questionId,
         language,

@@ -20,8 +20,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     login: async (email, password) => setUser(await authApi.login(email, password)),
     register: async (name, email, password) => setUser(await authApi.register(name, email, password)),
     logout: async () => {
-      await authApi.logout();
-      setUser(null);
+      try {
+        await authApi.logout();
+      } finally {
+        setUser(null); // logged out on this page even if the server couldn't be reached
+      }
     },
   };
 

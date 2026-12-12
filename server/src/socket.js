@@ -5,6 +5,7 @@ import { verifyAccessToken, ACCESS_COOKIE } from './modules/auth/index.js';
 import { registerSessionSocketHandlers } from './modules/sessions/index.js';
 import { registerExecutionSocketHandlers } from './modules/execution/index.js';
 import { registerInterviewerSocketHandlers, startInterviewer } from './modules/interviewer/index.js';
+import { registerInterviewSocketHandlers, startInterviews } from './modules/interviews/index.js';
 
 // runs once per connection on the handshake, so events don't need to re-check the token
 function authenticateSocket(socket, next) {
@@ -25,10 +26,12 @@ export function initSocket(httpServer) {
 
     io.use(authenticateSocket);
     startInterviewer(io);
+    startInterviews(io);
 
     io.on('connection', (socket) => {
         console.log('client connected:', socket.id, 'user:', socket.data.user.id);
         socket.on('disconnect', () => console.log('client disconnected:', socket.id));
+        registerInterviewSocketHandlers(socket, io);
         registerSessionSocketHandlers(socket, io);
         registerExecutionSocketHandlers(socket, io);
         registerInterviewerSocketHandlers(socket, io);

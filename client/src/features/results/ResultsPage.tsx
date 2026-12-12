@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Avatar } from '../../shared/Avatar';
-import { ApiError, type ChatMessage, type Rating, type SessionDetail, type SessionStatus, type Submission } from '../../shared/types';
+import { ApiError, type ChatMessage, type InterviewDetail, type InterviewStatus, type Rating, type SessionDetail, type SessionStatus, type Submission } from '../../shared/types';
 import { useAuth } from '../auth/auth.context';
-import { sessionsApi } from './sessions.api';
+import { LANGUAGES, LEVEL_NAMES } from '../interview/names';
+import { interviewsApi, sessionsApi } from './sessions.api';
 import styles from './results.module.css';
 
 const POLL_MS = 3_000;
@@ -33,28 +34,45 @@ const VERDICT: Record<Submission['status'], string> = {
   output_limit: 'Output Limit Exceeded',
 };
 
-const LANGUAGES = { python: 'Python', javascript: 'JavaScript', java: 'Java', c: 'C', cpp: 'C++' };
+const INTERVIEW_STATUS: Record<InterviewStatus, string> = {
+  active: 'In progress',
+  completed: 'Completed',
+  timeout: 'Time ran out',
+  abandoned: 'Ended early',
+  interrupted: 'Stopped by a server restart',
+};
+
+// an evaluation is written in the background after each problem ends; interrupted problems never get one
+const awaitingEvaluation = (p: SessionDetail) => !p.interviewSummary?.generatedAt && p.status !== 'interrupted' && p.status !== 'active';
 
 export default function ResultsPage() {
-  const { sessionId = '' } = useParams();
+  const { interviewId = '' } = useParams();
   const { user } = useAuth();
-  const [session, setSession] = useState<SessionDetail | null>(null);
-  const [chat, setChat] = useState<ChatMessage[]>([]);
+  const [interview, setInterview] = useState<InterviewDetail | null>(null);
+  const [chats, setChats] = useState<Record<string, ChatMessage[]>>({}); // sessionId -> conversation
   const [error, setError] = useState('');
-  const [gaveUp, setGaveUp] = useState(false); // the evaluation didn't arrive in time
+  const [gaveUp, setGaveUp] = useState(false); // an evaluation didn't arrive in time
 
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let polls = 0;
+    const chatsAsked = new Set<string>();
 
-    // the evaluation is written in the background after the interview ends, so keep asking until it's there
+    // keep asking until every problem's evaluation is there
     async function load() {
       try {
-        const s = await sessionsApi.get(sessionId);
+        const detail = await interviewsApi.get(interviewId);
         if (cancelled) return;
-        setSession(s);
-        const waiting = !s.interviewSummary?.generatedAt && s.status !== 'interrupted' && s.status !== 'active';
+        setInterview(detail);
+        for (const p of detail.problems) {
+          if (chatsAsked.has(p.sessionId)) continue;
+          chatsAsked.add(p.sessionId);
+          sessionsApi.chat(p.sessionId)
+            .then((m) => !cancelled && setChats((prev) => ({ ...prev, [p.sessionId]: m })))
+            .catch(() => {});
+        }
+        const waiting = detail.problems.some(awaitingEvaluation);
         if (waiting && ++polls < MAX_POLLS) timer = setTimeout(load, POLL_MS);
         else if (waiting) setGaveUp(true);
       } catch (err) {
@@ -62,13 +80,12 @@ export default function ResultsPage() {
       }
     }
     load();
-    sessionsApi.chat(sessionId).then((m) => !cancelled && setChat(m)).catch(() => {});
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [sessionId]);
+  }, [interviewId]);
 
   return (
     <div className={styles.page}>
@@ -82,45 +99,67 @@ export default function ResultsPage() {
       <main className={styles.content}>
         {error ? (
           <p role="alert">{error} <Link to="/dashboard">Back to dashboard</Link></p>
-        ) : !session ? (
+        ) : !interview ? (
           <p className={styles.faded}>Loading results…</p>
         ) : (
-          <Results session={session} chat={chat} gaveUp={gaveUp} />
+          <InterviewResults interview={interview} chats={chats} gaveUp={gaveUp} />
         )}
       </main>
     </div>
   );
 }
 
-function Results({ session, chat, gaveUp }: { session: SessionDetail; chat: ChatMessage[]; gaveUp: boolean }) {
-  const s = session;
-  const title = s.questionId?.title ?? 'Deleted question';
+function InterviewResults({ interview: i, chats, gaveUp }: { interview: InterviewDetail; chats: Record<string, ChatMessage[]>; gaveUp: boolean }) {
+  const notReached = Array.from({ length: i.problemCount - i.problems.length }, (_, k) => i.problems.length + k);
+  return (
+    <>
+      <h1 className={styles.title}>{LEVEL_NAMES[i.level]} interview</h1>
+      <p className={styles.meta}>
+        <span>{LANGUAGES[i.language]}</span>
+        <span>{INTERVIEW_STATUS[i.status]}</span>
+        <span>{new Date(i.startTime).toLocaleString()}</span>
+        {i.endTime && <span>{formatDuration(i.endTime - i.startTime)} of {formatDuration(i.timeLimit)}</span>}
+      </p>
+      <p className={styles.solved}>Solved {i.solvedCount} of {i.problemCount} problems</p>
+
+      {i.status === 'active' && (
+        <section className={styles.verdict}>
+          <p>This interview is still running.</p>
+          <Link className={styles.button} to="/interview">Go back to it</Link>
+        </section>
+      )}
+
+      {i.problems.map((p) => (
+        <ProblemResults key={p.sessionId} session={p} chat={chats[p.sessionId] ?? []} gaveUp={gaveUp} />
+      ))}
+      {notReached.map((n) => (
+        <article key={n} className={styles.problem}>
+          <h2 className={styles.problemTitle}>Problem {n + 1}</h2>
+          <p className={styles.faded}>Not reached: the interview ended before this problem started.</p>
+        </article>
+      ))}
+    </>
+  );
+}
+
+function ProblemResults({ session: s, chat, gaveUp }: { session: SessionDetail; chat: ChatMessage[]; gaveUp: boolean }) {
   const finalCode = s.allSubmissions.at(-1)?.code;
 
   return (
-    <>
-      <h1 className={styles.title}>{title}</h1>
+    <article className={styles.problem}>
+      <h2 className={styles.problemTitle}>Problem {s.problemIndex + 1}: {s.questionId?.title ?? 'Deleted question'}</h2>
       <p className={styles.meta}>
         <span className={`${styles.pill} ${styles[s.difficulty]}`}>{s.difficulty}</span>
-        <span>{LANGUAGES[s.language]}</span>
         <span>{STATUS[s.status]}</span>
-        <span>{new Date(s.startTime).toLocaleString()}</span>
         {s.endTime && <span>{formatDuration(s.endTime - s.startTime)}</span>}
       </p>
 
-      {s.status === 'active' ? (
-        <section className={styles.verdict}>
-          <p>This interview is still running.</p>
-          {s.questionId && <Link className={styles.button} to={`/interview/${s.questionId._id}`}>Go back to it</Link>}
-        </section>
-      ) : (
-        <Verdict session={s} gaveUp={gaveUp} />
-      )}
+      {s.status !== 'active' && <Verdict session={s} gaveUp={gaveUp} />}
 
       {s.interviewSummary?.generatedAt && <Notes summary={s.interviewSummary} />}
 
       <section className={styles.section}>
-        <h2 className={styles.heading}>Your final code</h2>
+        <h3 className={styles.heading}>Your final code</h3>
         {finalCode
           ? <pre className={styles.code}>{finalCode}</pre>
           : <p className={styles.faded}>You didn't run or submit any code, so there is none to show.</p>}
@@ -128,7 +167,7 @@ function Results({ session, chat, gaveUp }: { session: SessionDetail; chat: Chat
 
       {s.allSubmissions.length > 0 && (
         <section className={styles.section}>
-          <h2 className={styles.heading}>Runs</h2>
+          <h3 className={styles.heading}>Runs</h3>
           <ol className={styles.runs}>
             {s.allSubmissions.map((run) => <RunRow key={run.timestamp} run={run} startTime={s.startTime} />)}
           </ol>
@@ -136,13 +175,13 @@ function Results({ session, chat, gaveUp }: { session: SessionDetail; chat: Chat
       )}
 
       <section className={styles.section}>
-        <h2 className={styles.heading}>Conversation</h2>
+        <h3 className={styles.heading}>Conversation</h3>
         {chat.length === 0 ? (
           <p className={styles.faded}>You and the interviewer didn't exchange any messages.</p>
         ) : (
           <div className={styles.chat}>
-            {chat.map((m, i) => (
-              <p key={i} className={`${styles.message} ${m.role === 'candidate' ? styles.mine : ''}`}>
+            {chat.map((m, k) => (
+              <p key={k} className={`${styles.message} ${m.role === 'candidate' ? styles.mine : ''}`}>
                 <span className={styles.speaker}>{m.role === 'candidate' ? 'You' : 'Interviewer'}</span>
                 {m.text}
               </p>
@@ -150,7 +189,7 @@ function Results({ session, chat, gaveUp }: { session: SessionDetail; chat: Chat
           </div>
         )}
       </section>
-    </>
+    </article>
   );
 }
 
@@ -182,18 +221,18 @@ function Verdict({ session: s, gaveUp }: { session: SessionDetail; gaveUp: boole
 function Notes({ summary }: { summary: NonNullable<SessionDetail['interviewSummary']> }) {
   return (
     <section className={styles.section}>
-      <h2 className={styles.heading}>Interviewer's notes</h2>
+      <h3 className={styles.heading}>Interviewer's notes</h3>
       {summary.summary && <p className={styles.summary}>{summary.summary}</p>}
       <div className={styles.lists}>
         {summary.strengths.length > 0 && (
           <div>
-            <h3 className={styles.subheading}>Went well</h3>
+            <h4 className={styles.subheading}>Went well</h4>
             <ul>{summary.strengths.map((t) => <li key={t}>{t}</li>)}</ul>
           </div>
         )}
         {summary.weaknesses.length > 0 && (
           <div>
-            <h3 className={styles.subheading}>To work on</h3>
+            <h4 className={styles.subheading}>To work on</h4>
             <ul>{summary.weaknesses.map((t) => <li key={t}>{t}</li>)}</ul>
           </div>
         )}

@@ -1,1 +1,1 @@
-export { createUser, getUserById, getUserWithPasswordByEmail, toPublicUser } from './users.service.js';
+export { createUser, getUserById, getUserWithPasswordByEmail, toPublicUser, markQuestionSolved, getSolvedQuestionIds } from './users.service.js';

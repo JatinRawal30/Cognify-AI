@@ -17,8 +17,8 @@ export default function App() {
 
       {/* login required */}
       <Route path="/dashboard" element={<RequireAuth><DashboardPage /></RequireAuth>} />
-      <Route path="/interview/:questionId" element={<RequireAuth><InterviewPage /></RequireAuth>} />
-      <Route path="/results/:sessionId" element={<RequireAuth><ResultsPage /></RequireAuth>} />
+      <Route path="/interview" element={<RequireAuth><InterviewPage /></RequireAuth>} />
+      <Route path="/results/:interviewId" element={<RequireAuth><ResultsPage /></RequireAuth>} />
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

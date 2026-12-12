@@ -39,13 +39,13 @@ export function TestResultView({ result }: { result: RunResult }) {
         <span className={`${styles.verdict} ${accepted ? styles.verdictGood : styles.verdictBad}`}>
           {accepted ? 'Accepted' : 'Wrong Answer'}
         </span>
-        <span className={styles.status}>{result.passed} / {result.total} tests passed · {result.durationMs} ms</span>
+        <span className={styles.status}>{result.passed} / {result.total} passed · {result.durationMs} ms</span>
       </p>
 
       <div className={styles.cases}>
         {visible.map((t, i) => (
           <button key={t.testId} className={styles.case} aria-pressed={i === caseIndex} onClick={() => setCaseIndex(i)}>
-            <span className={t.passed ? styles.dotGood : styles.dotBad} aria-label={t.passed ? 'passed' : 'failed'} />
+            <span className={t.passed ? styles.markGood : styles.markBad} aria-label={t.passed ? 'passed' : 'failed'}>{t.passed ? '✓' : '✕'}</span>
             Case {i + 1}
           </button>
         ))}

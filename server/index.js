@@ -9,6 +9,7 @@ import { startWriteBufferFlusher, getActiveSessions, endSession } from './src/mo
 import { startSnapshotLoop } from './src/modules/detection/index.js';
 import { startFeedback } from './src/modules/feedback/index.js';
 import { startEvaluation } from './src/modules/evaluation/index.js';
+import { getActiveInterviews, finishInterview } from './src/modules/interviews/index.js';
 
 // socket.io needs the raw http server, not the express app
 const httpServer = createServer(app);
@@ -54,7 +55,9 @@ async function shutdown(signal) {
     await Promise.allSettled(active.map(async ({ sessionId }) => {
         if (await endSession(sessionId, 'interrupted')) io.to(sessionId).emit('session-ended', { sessionId, status: 'interrupted' });
     }));
-    console.log(`ended ${active.length} active interview(s)`);
+    // between problems an interview has no running session, so end the interviews themselves too
+    await Promise.allSettled(getActiveInterviews().map((i) => finishInterview(i, 'interrupted')));
+    console.log(`ended ${active.length} active problem session(s)`);
 
     // io.close also closes the http server; a run still in its container finishes on its own (it has a kill timeout)
     await new Promise((resolve) => io.close(resolve));

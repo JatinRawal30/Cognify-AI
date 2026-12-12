@@ -1,36 +1,30 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import type { RunResult } from '../../shared/types';
-import type { EndReason, SessionState } from './useInterviewSession';
+import type { InterviewStatus } from '../../shared/types';
+import type { SessionState } from './useInterviewSession';
 import styles from './interview.module.css';
 
-const ENDED: Record<EndReason | 'unknown', [title: string, body: string]> = {
-  submitted: ['Interview submitted', 'Your solution was submitted and the interview is over.'],
+const ENDED: Record<Exclude<InterviewStatus, 'active'> | 'unknown', [title: string, body: string]> = {
+  completed: ['Interview complete', 'You submitted every problem. Your results are being written now.'],
   timeout: ["Time's up", 'The interview ended when the clock reached zero.'],
   abandoned: ['Interview ended', 'You ended this interview.'],
-  interrupted: ['Interview stopped', 'The interview was stopped because the server restarted. You can start a new one.'],
+  interrupted: ['Interview stopped', "The interview was stopped because the server restarted. It doesn't count against you."],
   unknown: ['Interview ended', 'This interview ended while you were away.'],
 };
 
-type Props = { state: SessionState; result: RunResult | null; onReplaceOther: () => void };
+type Props = { state: SessionState; onLogIn: () => void };
 
-// blocks the page once the interview can't continue: it ended, failed to start, or another one is running
-export function SessionNotice({ state, result, onReplaceOther }: Props) {
+// blocks the page once the interview can't continue: it ended or failed to start
+export function SessionNotice({ state, onLogIn }: Props) {
   if (state.status === 'ended') {
-    const [title, body] = ENDED[state.reason ?? 'unknown'];
-    const score = state.reason === 'submitted' && result?.finalResults ? describeScore(result) : null;
+    const reason = state.reason === null || state.reason === 'active' ? 'unknown' : state.reason;
+    const [title, body] = ENDED[reason];
     return (
-      <Notice title={title} body={score ?? body}>
+      <Notice title={title} body={body}>
         <Link className={styles.button} to="/dashboard">Back to dashboard</Link>
-        <Link className={`${styles.button} ${styles.send}`} to={`/results/${state.sessionId}`}>See your results</Link>
-      </Notice>
-    );
-  }
-  if (state.status === 'elsewhere') {
-    return (
-      <Notice title="Another interview is in progress" body="You can only take one interview at a time.">
-        <Link className={styles.button} to={`/interview/${state.questionId}`}>Go to that interview</Link>
-        <button className={`${styles.button} ${styles.send}`} onClick={onReplaceOther}>End it and start this one</button>
+        {state.interviewId && (
+          <Link className={`${styles.button} ${styles.send}`} to={`/results/${state.interviewId}`}>See your results</Link>
+        )}
       </Notice>
     );
   }
@@ -38,6 +32,7 @@ export function SessionNotice({ state, result, onReplaceOther }: Props) {
     return (
       <Notice title="Could not start the interview" body={state.message}>
         <Link className={styles.button} to="/dashboard">Back to dashboard</Link>
+        {state.needsLogin && <button className={`${styles.button} ${styles.send}`} onClick={onLogIn}>Log in again</button>}
       </Notice>
     );
   }
@@ -57,12 +52,4 @@ function Notice({ title, body, children }: { title: string; body: string; childr
       <div className={styles.noticeActions}>{children}</div>
     </dialog>
   );
-}
-
-function describeScore({ status, finalResults: f }: RunResult) {
-  if (!f) return null;
-  const passed = f.publicPassed + f.hiddenPassed;
-  const total = f.publicTotal + f.hiddenTotal;
-  if (status !== 'ok') return `Your code did not finish running, so 0 of ${total} tests passed.`;
-  return `You passed ${passed} of ${total} tests: ${f.publicPassed} of ${f.publicTotal} visible and ${f.hiddenPassed} of ${f.hiddenTotal} hidden.`;
 }
