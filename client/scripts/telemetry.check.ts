@@ -35,4 +35,10 @@ assert.deepEqual(c.take(() => '')!.tabEvents.map((t) => t.durationMs), [undefine
 for (let i = 0; i < 520; i++) c.recordChange([{ range: r(3, 1), rangeLength: 0, text: 'x' }], { now: 20_000 + i });
 assert.equal(c.take(() => '')!.edits.length, 500);
 assert.equal(c.take(() => '')!.edits.length, 20);
+// pastes: copied on this page = internal (even re-indented), anything else = external
+c.recordCopy('for x in nums:\n    seen[x] = 1');
+c.recordPaste(4, 'for x in nums:\n        seen[x] = 1', 30_000); // same text, new indentation
+c.recordPaste(5, 'seen[x] = 1', 30_100); // part of what was copied
+c.recordPaste(6, 'def twoSum(self, nums, target): return [0, 1]', 30_200); // never copied here
+assert.deepEqual(c.take(() => '')!.pastes.map((p) => p.source), ['internal', 'internal', 'external']);
 console.log('collector checks passed');

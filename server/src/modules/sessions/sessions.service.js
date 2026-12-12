@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import mongoose from 'mongoose';
+import defaults from '../../config/defaults.js';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, UnauthorizedError } from '../../shared/errors/AppError.js';
 import { bus, EVENTS } from '../../shared/events/bus.js';
 import { getQuestionById } from '../questions/index.js';
@@ -83,7 +84,9 @@ export function applyTelemetry(state, { code, edits = [], pastes = [], lineUpdat
         state.lineHistory.get(line).push({ ...version, receivedAt });
     }
 
-    state.pasteCount += pastes.length;
+    // moving your own code around is not worth counting; code brought in from elsewhere is
+    const externalPastes = pastes.filter((p) => p.source === 'external');
+    state.pasteCount += externalPastes.length;
 
     for (const tab of tabEvents) {
         state.tabEvents.push(tab);
@@ -96,6 +99,8 @@ export function applyTelemetry(state, { code, edits = [], pastes = [], lineUpdat
         }
     }
 
+    flagPaste(state, externalPastes, receivedAt); // after the tab events, so a tab switch just before is known
+
     bufferTelemetry(state.sessionId, {
         events: [
             ...edits.map(({ timestamp, ...payload }) => ({ timestamp, type: 'EDIT', payload })),
@@ -104,6 +109,22 @@ export function applyTelemetry(state, { code, edits = [], pastes = [], lineUpdat
         lineVersions: lineUpdates,
         tabEvents,
     });
+}
+
+// a big paste from outside the page: tell the interviewer, at most once per cooldown
+function flagPaste(state, pastes, now) {
+    const { minChars, cooldownMs, tabReturnWindowMs } = defaults.paste;
+    const size = (p) => p.text.replace(/\s/g, '').length;
+    const biggest = pastes.reduce((a, b) => (a && size(a) >= size(b) ? a : b), null);
+    if (!biggest || size(biggest) < minChars) return;
+    if (state.lastPasteFlagAt && now - state.lastPasteFlagAt < cooldownMs) return;
+    state.lastPasteFlagAt = now;
+
+    // both timestamps are the browser's, so they compare fine with each other
+    const back = state.tabEvents.findLast((t) => t.type === 'TAB_RETURN');
+    const sinceReturn = back ? biggest.timestamp - back.timestamp : null;
+    const followedTabSwitch = sinceReturn !== null && sinceReturn >= 0 && sinceReturn <= tabReturnWindowMs;
+    bus.emit(EVENTS.EXTERNAL_PASTE, { sessionId: state.sessionId, text: biggest.text, awayMs: followedTabSwitch ? (back.durationMs ?? 0) : null });
 }
 
 // every Run and Submit. Detection reads failureStreak / lastRunError from here.

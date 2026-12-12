@@ -1,7 +1,7 @@
 // per-session priority queue (LLD 5.1): one LLM call at a time per session, highest priority first
 import { handleJob } from './interviewer.service.js';
 
-export const PRIORITY = { CANDIDATE_MESSAGE: 3, CODE_RUN: 2, PROACTIVE_GUIDANCE: 1 };
+export const PRIORITY = { CANDIDATE_MESSAGE: 3, CODE_RUN: 2, PASTE_DETECTED: 2, PROACTIVE_GUIDANCE: 1 };
 
 // sessionId -> pending jobs (sorted). The entry exists while a worker is draining it, so "no entry" means idle.
 // shortcut: in memory like the session store, lost on restart, move to Redis together with it

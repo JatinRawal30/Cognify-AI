@@ -36,4 +36,10 @@ export default {
     interviewer: {
         observationMs: 3 * 60_000, // after a proactive hint detection holds off this long, so the hint gets a chance to work
     },
+    // a paste of text that was not copied on the interview page
+    paste: {
+        minChars: 25,                // smaller pastes (a name, a number) are counted but not asked about; whitespace not counted
+        cooldownMs: 2 * 60_000,      // the interviewer asks about a paste at most this often per problem
+        tabReturnWindowMs: 30_000,   // a paste this soon after coming back to the tab is linked to that absence
+    },
 };

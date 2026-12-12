@@ -5,7 +5,7 @@ const chatLogSchema = new mongoose.Schema({
     sessionId: { type: String, required: true, index: true },
     trigger: {
         type: String,
-        enum: ['CANDIDATE_MESSAGE', 'CODE_RUN', 'PROACTIVE_GUIDANCE'],
+        enum: ['CANDIDATE_MESSAGE', 'CODE_RUN', 'PROACTIVE_GUIDANCE', 'PASTE_DETECTED'],
         required: true,
     },
     priority: { type: Number, enum: [1, 2, 3] },

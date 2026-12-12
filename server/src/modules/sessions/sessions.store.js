@@ -26,7 +26,8 @@ export function createSessionState({ sessionId, interviewId, problemIndex, userI
         lastRunError: null,
         lastRunTestResults: null,
 
-        pasteCount: 0,
+        pasteCount: 0, // pastes from outside the page only
+        lastPasteFlagAt: null, // when the interviewer was last asked to react to a paste
         tabAwayCount: 0,
         tabAwayTotalMs: 0,
         lastTabAwayTs: null,

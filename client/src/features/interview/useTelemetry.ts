@@ -30,6 +30,26 @@ export function useTelemetry(editor: MonacoEditor | null, active: boolean, send:
       editor.onDidPaste((e) => collector.recordPaste(e.range.startLineNumber, model.getValueInRange(e.range), Date.now())),
     ];
 
+    // What the candidate has selected on this page right now: in the editor, or in the problem statement or chat.
+    // Read when they copy, cut or start dragging it, so a later paste of the same text counts as internal.
+    const selectedOnPage = () => {
+      if (!editor.hasTextFocus()) return document.getSelection()?.toString() ?? '';
+      const text = (editor.getSelections() ?? []).map((s) => model.getValueInRange(s)).join('\n');
+      return text || model.getLineContent(editor.getPosition()?.lineNumber ?? 1); // nothing selected: Monaco copies the whole line
+    };
+    const onCopy = () => collector.recordCopy(selectedOnPage());
+    // text dragged into the editor never fires a paste event, so it is recorded here
+    const onDrop = (e: DragEvent) => {
+      const text = e.dataTransfer?.getData('text/plain');
+      if (text) collector.recordPaste(editor.getPosition()?.lineNumber ?? 1, text, Date.now());
+    };
+    const editorNode = editor.getDomNode();
+    // capture phase: a cut must be read before the editor removes the text
+    document.addEventListener('copy', onCopy, true);
+    document.addEventListener('cut', onCopy, true);
+    document.addEventListener('dragstart', onCopy, true);
+    editorNode?.addEventListener('drop', onDrop, true);
+
     const onVisibility = () => {
       collector.recordVisibility(document.hidden, Date.now());
       flush(); // tab switches go out at once
@@ -41,6 +61,10 @@ export function useTelemetry(editor: MonacoEditor | null, active: boolean, send:
       flush(); // what's left, e.g. when the interview ends
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibility);
+      document.removeEventListener('copy', onCopy, true);
+      document.removeEventListener('cut', onCopy, true);
+      document.removeEventListener('dragstart', onCopy, true);
+      editorNode?.removeEventListener('drop', onDrop, true);
       subscriptions.forEach((s) => s.dispose());
     };
   }, [editor, active]);

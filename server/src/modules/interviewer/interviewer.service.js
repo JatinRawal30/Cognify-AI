@@ -10,10 +10,12 @@ import { sanitizeOutput } from './interviewer.guard.js';
 
 const CHAT_HISTORY_MAX = 20; // the prompt reads the last 12, a little slack
 const CHAT_FALLBACK = 'Sorry, I missed that — could you say that again?';
+const PASTE_FALLBACK = 'I see a block of code just landed in your editor. Can you walk me through what it does?';
 
-// LLD 10: chat apologises, proactive sends the raw hint template, a run comment is simply skipped
+// LLD 10: chat apologises, proactive sends the raw hint template, a paste still gets asked about, a run comment is simply skipped
 function fallbackFor(trigger, question, helpLevel) {
     if (trigger === 'CANDIDATE_MESSAGE') return CHAT_FALLBACK;
+    if (trigger === 'PASTE_DETECTED') return PASTE_FALLBACK;
     if (trigger === 'PROACTIVE_GUIDANCE') return question.hintTemplates?.[0]?.[HINT_KEYS[Math.max(helpLevel, 1) - 1]] ?? '';
     return '';
 }
