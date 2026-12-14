@@ -36,11 +36,11 @@ Cognify runs a full technical interview in the browser. It notices when you're s
 
 ## 🎬 Demo
 
-<!--
-  For an inline video player: open this README in GitHub's web editor, drag assets/cognify-demo-1080p.mp4
-  into the editor on the line below, and GitHub replaces it with a https://github.com/user-attachments/assets/... link.
-  Delete the GIF block below once the player shows up (or keep both).
--->
+
+
+https://github.com/user-attachments/assets/d529b87c-735b-40b9-ad7b-87cf7e4920b6
+
+
 
 <div align="center">
 <a href="assets/cognify-demo-1080p.mp4">
