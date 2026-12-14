@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "check:telemetry": "node --experimental-strip-types --no-warnings scripts/telemetry.check.ts"
+    "check:telemetry": "node --experimental-strip-types --no-warnings scripts/telemetry.check.ts",
+    "check:dashboard": "node --experimental-strip-types --no-warnings scripts/dashboard.check.ts"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
