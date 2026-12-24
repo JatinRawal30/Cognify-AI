@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router';
 import { ApiError } from '../../shared/types';
 import { useAuth } from './auth.context';
-import { Logo } from '../../shared/Logo';
+import { AuthLayout, Field } from './AuthLayout';
+import s from './auth.module.css';
 
 export default function RegisterPage() {
   const { user, register } = useAuth();
@@ -21,22 +22,39 @@ export default function RegisterPage() {
     } catch (err) {
       // validation errors list each broken rule in details
       if (err instanceof ApiError) setError(err.details?.map((d) => d.message).join('. ') ?? err.message);
-      else setError('Could not reach the server');
+      else setError('Could not reach the server. Check your connection and try again.');
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit}>
-      <Link to="/"><Logo height={36} /></Link>
-      <h1>Register</h1>
-      <input name="name" placeholder="Name" aria-label="Name" required />
-      <input name="email" type="email" placeholder="Email" aria-label="Email" required />
-      <input name="password" type="password" placeholder="Password" aria-label="Password" required />
-      {error && <p role="alert">{error}</p>}
-      <button disabled={busy}>{busy ? 'Registering…' : 'Register'}</button>
-      <p>Already have an account? <Link to="/login">Log in</Link></p>
-    </form>
+    <AuthLayout
+      title="Create your account"
+      lede="Practice with an interviewer who is actually watching."
+      note={
+        <>
+          <h2>How an interview goes</h2>
+          <ol>
+            <li>Pick a level and a language.</li>
+            <li>Solve two problems on one clock.</li>
+            <li>Read my notes and your rating at the end.</li>
+          </ol>
+        </>
+      }
+      footer={<>Already have an account? <Link to="/login" viewTransition>Log in</Link></>}
+    >
+      <form className={s.form} onSubmit={handleSubmit}>
+        <Field label="Name" name="name" autoComplete="name" maxLength={100} required />
+        <Field label="Email" name="email" type="email" autoComplete="email" required />
+        {/* the same rules the server checks, so most mistakes are caught before sending */}
+        <Field
+          label="Password" name="password" type="password" autoComplete="new-password" required
+          minLength={8} hint="At least 8 characters, with a letter and a number."
+        />
+        {error && <p className={s.error} role="alert">{error}</p>}
+        <button className={s.submit} disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>
+      </form>
+    </AuthLayout>
   );
 }

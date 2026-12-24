@@ -1,11 +1,12 @@
 import { useReducedMotion, type Variants } from 'motion/react';
 
 export const EASE = [0.22, 1, 0.36, 1] as const; // same curve as --ease-out
+export const SPRING = { type: 'spring', stiffness: 320, damping: 18 } as const; // things that pop or land
 
-// fade in while rising `y` px
-export const rise = (y = 12): Variants => ({
+// fade in while rising `y` px, `delay` seconds after its turn
+export const rise = (y = 12, delay = 0): Variants => ({
   hidden: { opacity: 0, y },
-  shown: { opacity: 1, y: 0, transition: { duration: 0.48, ease: EASE } },
+  shown: { opacity: 1, y: 0, transition: { duration: 0.48, ease: EASE, delay } },
 });
 
 // a parent that reveals its children `gap` seconds apart

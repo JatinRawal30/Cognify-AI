@@ -43,6 +43,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
   --note-dark: #f2c94c;
   --orb: #f2c14b;
   --ink: #1b2a3a;
+  --warn: #f0b232;
+  --bad: #f2615d;
+  --line: #2f2f2f;
 
   --dur-micro: 140ms;
   --dur-ui: 240ms;

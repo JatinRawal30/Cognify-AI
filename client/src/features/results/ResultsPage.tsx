@@ -92,9 +92,12 @@ export default function ResultsPage() {
     <div className={styles.page}>
       <header className={styles.topbar}>
         <Link to="/dashboard" className={styles.brand}><Logo height={26} /></Link>
-        {user && (
-          <Link to="/dashboard" aria-label={`${user.name}, go to dashboard`} title={user.name}><Avatar name={user.name} /></Link>
-        )}
+        <div className={styles.topRight}>
+          <Link className={styles.button} to="/dashboard">← Dashboard</Link>
+          {user && (
+            <Link to="/dashboard" aria-label={`${user.name}, go to dashboard`} title={user.name}><Avatar name={user.name} /></Link>
+          )}
+        </div>
       </header>
 
       <main className={styles.content}>
@@ -139,6 +142,9 @@ function InterviewResults({ interview: i, chats, gaveUp }: { interview: Intervie
           <p className={styles.faded}>Not reached: the interview ended before this problem started.</p>
         </article>
       ))}
+
+      {/* the way out once you've read to the end */}
+      <p className={styles.back}><Link className={styles.button} to="/dashboard">← Back to dashboard</Link></p>
     </>
   );
 }
