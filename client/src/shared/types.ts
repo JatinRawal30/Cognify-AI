@@ -62,6 +62,7 @@ export type SessionListItem = {
   status: SessionStatus;
   startTime: number;
   endTime?: number;
+  timeLimit: number; // ms
   finalResults?: FinalResults;
   interviewSummary?: { rating?: Rating };
 };
@@ -106,7 +107,6 @@ export type InterviewSummary = {
 export type SessionDetail = Omit<SessionListItem, 'questionId' | 'interviewSummary'> & {
   problemIndex: number;
   questionId: { _id: string; title: string } | null;
-  timeLimit: number;
   allSubmissions: Submission[]; // oldest first
   interviewSummary?: InterviewSummary;
 };

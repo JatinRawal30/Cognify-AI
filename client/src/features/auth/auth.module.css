@@ -1,0 +1,117 @@
+/* Login and register, in the dark "room" theme (tokens: [data-theme='room'] in index.css).
+   Flat colours only. Two things move, once, on load: the marker stroke under the heading and the note dropping in. */
+
+.page { min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); overflow-x: clip; }
+.page :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* resets in :where() so they weigh nothing and any class below can override them */
+:where(.page) :where(h1, h2, p, ol) { margin: 0; }
+:where(.page) :where(a) { color: inherit; text-decoration: none; }
+
+.top, .main { width: min(1240px, 100% - 48px); margin-inline: auto; }
+.top { display: flex; align-items: center; height: 96px; } /* the homepage nav's height, so the logo does not jump between pages */
+
+.main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 420px) minmax(0, 330px);
+  justify-content: center;
+  align-items: center;
+  gap: 72px;
+  padding: 16px 0 112px;
+}
+
+/* ---------- the form card ---------- */
+.card { padding: 36px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+.title { font-size: 2rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; }
+.marked { position: relative; display: inline-block; }
+/* taller than the homepage's: the stroke scales with this box, and at this heading size 0.32em would draw a hairline */
+.marked svg { position: absolute; left: -1%; bottom: -0.32em; width: 102%; height: 0.5em; overflow: visible; }
+.marked path {
+  fill: none;
+  stroke: var(--note);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: draw 600ms var(--ease-out) 300ms backwards;
+}
+.lede { margin-top: 22px; color: var(--text-dim); }
+
+.form { display: grid; gap: 18px; margin-top: 28px; }
+.field { display: grid; gap: 6px; }
+.field label { font-size: 0.875rem; font-weight: 600; color: var(--text-dim); }
+.field input {
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  transition: border-color var(--dur-micro) var(--ease-out);
+}
+.field input:hover { border-color: #55575c; }
+.field input:focus-visible { border-color: var(--accent); outline-offset: 0; }
+/* a browser's autofill paints the field light; this keeps a filled-in field dark (an inset shadow is the only way to recolour it) */
+.field input:autofill { -webkit-text-fill-color: var(--text); box-shadow: 0 0 0 100px var(--bg) inset; caret-color: var(--text); }
+.hint { font-size: 0.8125rem; color: var(--text-faded); }
+
+.error {
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--bad) 55%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  font-size: 0.9375rem;
+}
+
+/* the same button as everywhere else: lifts 2px on hover, presses to 0.98 */
+.submit {
+  height: 52px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform var(--dur-micro) var(--ease-out);
+}
+.submit:hover:not(:disabled) { transform: translateY(-2px); }
+.submit:active:not(:disabled) { transform: scale(0.98); }
+.submit:disabled { opacity: 0.6; cursor: progress; }
+
+.switch { margin-top: 22px; font-size: 0.9375rem; color: var(--text-dim); }
+.switch a { color: var(--text); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- the sticky note: the dashboard's, with the folded corner ---------- */
+.note {
+  position: relative;
+  padding: 30px 30px 40px;
+  background: var(--note);
+  color: var(--ink);
+  border-radius: 4px;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 40px), calc(100% - 40px) 100%, 0 100%);
+  transform: rotate(-1.2deg);
+  animation: drop var(--dur-enter) var(--ease-out) 450ms backwards;
+}
+.note::after { content: ''; position: absolute; right: 0; bottom: 0; width: 40px; height: 40px; background: var(--note-dark); clip-path: polygon(0 0, 100% 0, 0 100%); }
+.noteKicker { font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: #5a5130; }
+.note h2 { margin: 8px 0 14px; font-size: 1.5rem; line-height: 1.15; letter-spacing: -0.02em; }
+.note p, .note ol { font-weight: 600; }
+.note ol { display: grid; gap: 8px; padding-left: 1.25em; }
+
+@keyframes draw { from { stroke-dashoffset: 1; } }
+@keyframes drop { from { opacity: 0; transform: translateY(-12px) rotate(-4deg) scale(1.04); } }
+@media (prefers-reduced-motion: reduce) {
+  .marked path, .note { animation: none; }
+}
+
+/* ---------- narrower screens: the note moves under the form ---------- */
+@media (max-width: 860px) {
+  .top { height: 72px; }
+  .main { grid-template-columns: minmax(0, 440px); align-content: start; gap: 36px; padding: 8px 0 64px; }
+  .note { margin-inline: 6px; }
+}
+@media (max-width: 480px) {
+  .card { padding: 24px; }
+  .title { font-size: 1.75rem; }
+}

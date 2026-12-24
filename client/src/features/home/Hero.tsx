@@ -1,10 +1,16 @@
 import { m, useReducedMotion } from 'motion/react';
 import { Link } from 'react-router';
+import c from '../../assets/languages/c.svg';
+import cpp from '../../assets/languages/cplusplus.svg';
+import java from '../../assets/languages/java.svg';
+import javascript from '../../assets/languages/javascript.svg';
+import python from '../../assets/languages/python.svg';
 import { draw, rise, stagger } from './homeMotion';
 import { ArrowRight } from './icons';
 import s from './home.module.css';
 
-const LANGUAGES = ['Python', 'JavaScript', 'Java', 'C', 'C++'];
+// logos: Devicon (MIT)
+const LANGUAGES = [['Python', python], ['JavaScript', javascript], ['Java', java], ['C', c], ['C++', cpp]];
 
 export function Hero() {
   const reduce = useReducedMotion();
@@ -36,9 +42,16 @@ export function Hero() {
 
       <m.div className={s.langs} variants={rise(8)}>
         <span id="solve-in">Solve in</span>
-        <ul aria-labelledby="solve-in">
-          {LANGUAGES.map((name) => <li key={name}>{name}</li>)}
-        </ul>
+        {/* the list slides left without stopping; a second copy follows it, so the loop has no gap */}
+        <div className={s.langsWindow}>
+          <div className={s.langsTrack}>
+            {[false, true].map((copy) => (
+              <ul key={String(copy)} aria-labelledby={copy ? undefined : 'solve-in'} aria-hidden={copy || undefined}>
+                {LANGUAGES.map(([name, logo]) => <li key={name}><img src={logo} alt="" width={18} height={18} />{name}</li>)}
+              </ul>
+            ))}
+          </div>
+        </div>
       </m.div>
     </m.section>
   );

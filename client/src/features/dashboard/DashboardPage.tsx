@@ -1,108 +1,91 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
-import type { InterviewListItem, InterviewStatus, Language, Level } from '../../shared/types';
+import { LazyMotion, domAnimation } from 'motion/react';
+import { useNavigate } from 'react-router';
 import { useAuth } from '../auth/auth.context';
-import { LANGUAGES, LEVEL_NAMES } from '../interview/names';
-import { interviewsApi } from '../results/sessions.api';
-import styles from './dashboard.module.css';
-import { Logo } from '../../shared/Logo';
-
-// what each level means; the server decides the same (interviews.service.js LEVELS)
-const LEVELS: { id: Level; problems: string; minutes: number }[] = [
-  { id: 'easy', problems: '1 easy + 1 medium problem', minutes: 40 },
-  { id: 'medium', problems: '2 medium problems', minutes: 60 },
-  { id: 'hard', problems: '1 medium + 1 hard problem', minutes: 90 },
-  { id: 'extreme', problems: '2 hard problems', minutes: 120 },
-];
-
-const STATUS: Record<InterviewStatus, string> = {
-  active: 'In progress',
-  completed: 'Completed',
-  timeout: 'Time ran out',
-  abandoned: 'Ended early',
-  interrupted: 'Stopped by a server restart',
-};
-
-const formatMinutes = (m: number) => (m < 60 ? `${m} min` : `${m / 60} hour${m === 60 ? '' : 's'}`);
+import { HomeFooter } from '../home/HomeFooter';
+import s from './dashboard.module.css';
+import { DashboardNav } from './DashboardNav';
+import { ledeFor } from './dashboardStats';
+import { Greeting } from './Greeting';
+import { LevelBreakdown } from './LevelBreakdown';
+import { PastInterviews } from './PastInterviews';
+import { RatingChart } from './RatingChart';
+import { ResumeCard } from './ResumeCard';
+import { StartInterview } from './StartInterview';
+import { StatTiles } from './StatTiles';
+import { useDashboardData } from './useDashboardData';
+import { WorkOnNote } from './WorkOnNote';
 
 // logged-in users only (wrapped in RequireAuth)
 export default function DashboardPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const [interviews, setInterviews] = useState<InterviewListItem[]>([]);
-  const [level, setLevel] = useState<Level>('easy');
-  const [language, setLanguage] = useState<Language>('python');
-
-  useEffect(() => {
-    interviewsApi.list().then((r) => setInterviews(r.items)).catch(() => setInterviews([]));
-  }, []);
+  const { state, retry } = useDashboardData();
+  const ready = state.status === 'ready' ? state : null;
+  const summary = ready?.summary;
+  const name = user?.name ?? '';
 
   async function handleLogout() {
     await logout();
     navigate('/'); // back to the public home, not the login page
   }
 
-  function start(e: FormEvent) {
-    e.preventDefault();
-    navigate(`/interview?level=${level}&language=${language}`);
-  }
-
-  const running = interviews.find((i) => i.status === 'active');
-
   return (
-    <main className={styles.page}>
-      <header className={styles.header}>
-        <Link to="/"><Logo /></Link>
-        <button className={styles.quiet} onClick={handleLogout}>Log out</button>
-      </header>
-      <h1 className={styles.title}>Hi {user?.name}</h1>
+    <LazyMotion features={domAnimation} strict>
+      <div className={s.page} data-theme="room" id="top">
+        <DashboardNav name={name} hasPast={!!summary?.past.length} onLogout={handleLogout} />
 
-      {running && (
-        <p className={styles.running}>
-          You have an interview in progress. <Link to="/interview">Go back to it</Link>
-        </p>
-      )}
+        <header className={`${s.wrap} ${s.head}`}>
+          <Greeting name={name} lede={summary ? ledeFor(summary) : null} />
+          {ready?.running && <ResumeCard running={ready.running} />}
+        </header>
 
-      <form className={styles.section} onSubmit={start}>
-        <h2 className={styles.heading}>Start an interview</h2>
-        <fieldset className={styles.levels}>
-          <legend className={styles.label}>Level</legend>
-          {LEVELS.map((l) => (
-            <label key={l.id} className={styles.level}>
-              <input type="radio" name="level" value={l.id} checked={level === l.id} onChange={() => setLevel(l.id)} />
-              <span className={styles.levelName}>{LEVEL_NAMES[l.id]}</span>
-              <span className={styles.levelInfo}>{l.problems} · {formatMinutes(l.minutes)}</span>
-            </label>
-          ))}
-        </fieldset>
+        <main className={s.wrap}>
+          {/* the note's column is kept while loading, so the start card doesn't change width when the note arrives */}
+          <div className={`${s.row} ${state.status === 'loading' || ready?.workOn ? s.rowStart : ''}`}>
+            <StartInterview best={summary?.best ?? {}} running={!!ready?.running} />
+            {ready?.workOn && <WorkOnNote workOn={ready.workOn} />}
+          </div>
 
-        <label className={styles.label}>
-          Language
-          <select className={styles.select} value={language} onChange={(e) => setLanguage(e.target.value as Language)}>
-            {Object.entries(LANGUAGES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select>
-        </label>
+          {state.status === 'loading' && (
+            <div role="status" aria-label="Loading your interviews">
+              <div className={`${s.row} ${s.rowStats}`}>
+                {[0, 1, 2, 3].map((i) => <div key={i} className={`${s.placeholder} ${s.phStat}`} />)}
+              </div>
+              <div className={`${s.placeholder} ${s.phBlock}`} />
+            </div>
+          )}
 
-        <p className={styles.hint}>Problems you've solved won't come up again.</p>
-        <button className={styles.start}>Start interview</button>
-      </form>
+          {state.status === 'failed' && (
+            <div className={`${s.card} ${s.message}`} role="alert">
+              <p>We couldn't load your interviews. Check your connection and try again.</p>
+              <button className={`${s.btn} ${s.btnGhost}`} onClick={retry}>Try again</button>
+            </div>
+          )}
 
-      <section className={styles.section}>
-        <h2 className={styles.heading}>Past interviews</h2>
-        {interviews.length === 0 && <p className={styles.hint}>Your finished interviews will show up here.</p>}
-        <ul className={styles.history}>
-          {interviews.map((i) => (
-            <li key={i.interviewId}>
-              <Link to={i.status === 'active' ? '/interview' : `/results/${i.interviewId}`}>
-                {LEVEL_NAMES[i.level]} interview
-              </Link>
-              <span className={styles.hint}>
-                {STATUS[i.status]} · solved {i.solvedCount} of {i.problemCount} · {new Date(i.startTime).toLocaleDateString()}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </main>
+          {summary && !summary.past.length && (
+            <div className={`${s.card} ${s.message}`}>
+              <p>Your interviews will show up here after your first one.</p>
+            </div>
+          )}
+
+          {summary && summary.past.length > 0 && (
+            <>
+              <StatTiles summary={summary} />
+              <div className={`${s.row} ${s.rowChart}`}>
+                {summary.chart.length ? (
+                  <RatingChart problems={summary.chart} />
+                ) : (
+                  <div className={`${s.card} ${s.message}`}><p>Your ratings will show up here once a problem has been evaluated.</p></div>
+                )}
+                <LevelBreakdown byDifficulty={summary.byDifficulty} languages={summary.languages} />
+              </div>
+              <PastInterviews interviews={summary.pastInterviews} total={summary.interviewsDone} />
+            </>
+          )}
+        </main>
+
+        <HomeFooter />
+      </div>
+    </LazyMotion>
   );
 }
