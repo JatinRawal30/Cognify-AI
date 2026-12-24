@@ -16,6 +16,10 @@ Cognify runs a full technical interview in the browser. It notices when you're s
 </p>
 
 <p>
+<a href="https://github.com/JatinRawal30/Cognify-AI/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/JatinRawal30/Cognify-AI/actions/workflows/ci.yml/badge.svg" /></a>
+</p>
+
+<p>
 <img alt="React" src="https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" />
 <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" />
 <img alt="Node.js" src="https://img.shields.io/badge/Node.js_22-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" />
@@ -401,7 +405,22 @@ sequenceDiagram
 
 ## 🚀 Getting started
 
-### Prerequisites
+### Quick start with Docker (one command)
+
+Needs only Docker (Docker Desktop on macOS/Windows).
+
+```bash
+git clone https://github.com/JatinRawal30/Cognify-AI.git
+cd Cognify-AI
+cp server/.env.example server/.env   # set JWT_ACCESS_SECRET and JWT_REFRESH_SECRET (and GEMINI_API_KEY if you have one)
+docker compose up --build
+```
+
+Open **http://localhost:5173**. Compose starts MongoDB, Redis, the server and the client, seeds the question bank and pulls the sandbox language images (the first run downloads about 2 GB). The server reaches the host's Docker through `/var/run/docker.sock` to start the sandbox containers, so keep this setup to local development. Stop with `docker compose down` (add `-v` to also delete the database).
+
+### Manual setup
+
+#### Prerequisites
 
 | Requirement | Notes |
 |---|---|
@@ -411,7 +430,7 @@ sequenceDiagram
 | Docker | Daemon running, `docker` on the `PATH` of the shell that starts the server |
 | Gemini API key | Optional. Without it the app still runs, using heuristics and hint templates |
 
-### 1. Clone and pull the sandbox images
+#### 1. Clone and pull the sandbox images
 
 ```bash
 git clone https://github.com/JatinRawal30/Cognify-AI.git
@@ -424,14 +443,14 @@ docker pull eclipse-temurin:21-jdk-alpine
 docker pull gcc:14
 ```
 
-### 2. Start MongoDB and Redis
+#### 2. Start MongoDB and Redis
 
 ```bash
 docker run -d --name cognify-mongo -p 27017:27017 mongo
 docker run -d --name cognify-redis -p 6379:6379 redis
 ```
 
-### 3. Server
+#### 3. Server
 
 ```bash
 cd server
@@ -441,15 +460,16 @@ npm run seed:questions      # upserts the question bank (safe to re-run)
 npm run dev                 # http://localhost:3000, check with: curl localhost:3000/health
 ```
 
-### 4. Client
+#### 4. Client
 
 ```bash
 cd ../client
 npm install
+cp .env.example .env        # optional: VITE_API_URL if the server isn't on http://localhost:3000
 npm run dev                 # http://localhost:5173
 ```
 
-### Environment variables (`server/.env`)
+#### Environment variables (`server/.env`)
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
@@ -477,6 +497,7 @@ Detection tuning (weights, thresholds, intervals) lives in [`server/src/config/d
 | Where | Script | What it does |
 |---|---|---|
 | server | `npm run dev` | Start with file watching |
+| server | `npm test` | Unit tests (auth, test runner, API) plus a real sandbox run when Docker is available |
 | server | `npm run seed:questions` | Upsert the question bank into MongoDB |
 | server | `npm run build:questions` | Run every reference solution and starter in all 5 languages through Docker, then write the bank |
 | client | `npm run dev` / `build` / `lint` | Vite dev server, production build, ESLint |
@@ -533,8 +554,9 @@ Cognify-AI/
 - [x] RL feedback data collection for every proactive hint
 - [ ] Offline tuning of detection weights from the RL feedback data
 - [ ] Move session state, interviewer queue and sandbox queue to Redis / BullMQ for horizontal scaling
-- [ ] Automated test suite and CI (unit tests for heuristics, guard and test runner first)
-- [ ] Docker Compose for one-command local setup
+- [x] Automated tests and CI for auth and the test runner
+- [ ] Unit tests for the detection heuristics and prompt guard
+- [x] Docker Compose for one-command local setup
 - [ ] Voice mode: talk through your approach out loud
 - [ ] Recruiter view: shareable interview reports with code replay
 - [ ] More problems and system-design rounds

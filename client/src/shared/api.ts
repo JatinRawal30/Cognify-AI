@@ -1,6 +1,7 @@
 import { ApiError } from './types';
 
-export const API_URL = 'http://localhost:3000';
+// set VITE_API_URL in client/.env (or as a Docker build arg) to point at another server
+export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 // The browser deletes the accessToken cookie when the token expires (both last 15 min), so an expired login
 // usually arrives as NO_TOKEN, not TOKEN_EXPIRED. Both mean: try the 7-day refresh token.

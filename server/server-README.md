@@ -592,22 +592,32 @@ server/
 
 ## 🧪 Testing
 
-There's no automated test suite yet (`npm test` is the npm placeholder). Today, the strongest check is the question build, which runs every reference solution and starter skeleton through the real Docker sandbox and fails on any mismatch:
+```bash
+npm test
+```
+
+Uses Node's built-in test runner, no extra dependencies. The suite covers:
+
+- **Auth**: input validation, access-token signing and verification, the `requireAuth` / `requireRole` middleware (missing, expired and forged tokens), bcrypt hashing.
+- **Test runner**: output comparison (float tolerance, order-insensitive arrays), hidden-test redaction and the mapping of every sandbox failure to a status. The Docker sandbox is replaced by a fake here.
+- **API**: `/health`, request validation and CORS, through the real Express app.
+- **Sandbox integration**: a real Two Sum solution run against the question bank's harness in Docker. Skipped when Docker or `python:3.12-alpine` isn't available.
+
+CI runs the suite on every push (see `.github/workflows/ci.yml`). The question build is still the strongest end-to-end check, since it runs every reference solution and starter skeleton in all five languages through the real sandbox:
 
 ```bash
 npm run build:questions
 ```
 
-The detection heuristics, prompt guard and test-runner comparison logic are written as pure functions, so they're ready for unit tests. That's first on the roadmap.
-
 ---
 
 ## 🗺️ Roadmap
 
-- [ ] Unit tests for heuristics, guard and test runner, plus CI
+- [x] Tests for auth and the test runner, plus CI
+- [ ] Unit tests for the detection heuristics and prompt guard
 - [ ] Offline tuning of detection weights from `rl_feedback`
 - [ ] Session state, interviewer queue and event bus on Redis; sandbox queue on BullMQ
-- [ ] Dockerfile and Docker Compose for one-command setup
+- [x] Dockerfile and Docker Compose for one-command setup
 - [ ] OpenAPI spec generated from the Zod schemas
 - [ ] Structured logging and metrics (LLM latency, fallback rate, sandbox queue depth)
 
