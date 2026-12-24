@@ -1,0 +1,110 @@
+# Run the whole app with one command:
+#
+#   cp server/.env.example server/.env    # then set JWT_ACCESS_SECRET and JWT_REFRESH_SECRET
+#   docker compose up --build
+#
+# Client: http://localhost:5173   Server: http://localhost:3000/health
+#
+# The server runs candidate code in throwaway sibling containers, so it gets the host's Docker socket.
+# That gives the server container control of the host's Docker: fine for local dev, think twice in production.
+
+name: cognify
+
+x-sandbox-dir: &sandbox-dir /tmp/cognify-sandbox
+
+services:
+  mongo:
+    image: mongo:8
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    # refresh tokens live here, so keep them across restarts
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  # one-shot: pulls the language images the sandbox uses, so the first Run doesn't time out on a download
+  sandbox-images:
+    image: docker:cli
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    command:
+      - sh
+      - -c
+      - |
+        for image in python:3.12-alpine node:22-alpine eclipse-temurin:21-jdk-alpine gcc:14; do
+          docker image inspect "$$image" > /dev/null 2>&1 || docker pull "$$image"
+        done
+    restart: "no"
+
+  # one-shot: upserts the question bank (safe to re-run, matches by title)
+  seed:
+    build: ./server
+    env_file: ./server/.env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/cognify
+      REDIS_URL: redis://redis:6379
+    command: ["node", "scripts/seedQuestions.js"]
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: "no"
+
+  server:
+    build: ./server
+    init: true # reaps the docker CLI processes the sandbox spawns
+    restart: unless-stopped
+    env_file: ./server/.env
+    # these override server/.env, because inside compose the services find each other by name
+    environment:
+      PORT: 3000
+      MONGODB_URI: mongodb://mongo:27017/cognify
+      REDIS_URL: redis://redis:6379
+      CORS_ORIGIN: http://localhost:5173
+      # the sandbox writes candidate code here and bind-mounts it into the run container. The host's Docker
+      # daemon resolves that path on the host, so the folder must have the same path in both places.
+      TMPDIR: *sandbox-dir
+    ports:
+      - "3000:3000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - type: bind
+        source: *sandbox-dir
+        target: *sandbox-dir
+        bind:
+          create_host_path: true
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  client:
+    build:
+      context: ./client
+      args:
+        VITE_API_URL: http://localhost:3000
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      - server
+
+volumes:
+  mongo-data:
+  redis-data:
