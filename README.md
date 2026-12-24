@@ -68,6 +68,7 @@ https://github.com/user-attachments/assets/d529b87c-735b-40b9-ad7b-87cf7e4920b6
 - [Getting started](#-getting-started)
 - [Project structure](#-project-structure)
 - [Roadmap](#-roadmap)
+- [Contributing](#-contributing)
 - [Author](#-author)
 
 ---
@@ -560,6 +561,12 @@ Cognify-AI/
 - [ ] Voice mode: talk through your approach out loud
 - [ ] Recruiter view: shareable interview reports with code replay
 - [ ] More problems and system-design rounds
+
+---
+
+## 🤝 Contributing
+
+Contributions are welcome, and adding an interview problem is a good first one. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, checks and pull requests.
 
 ---
 

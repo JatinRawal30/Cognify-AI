@@ -12,7 +12,7 @@ import { runInSandbox } from '../src/modules/execution/execution.sandbox.js';
 import { compareOutput, runTests } from '../src/modules/execution/execution.testRunner.js';
 
 const LANGUAGES = ['python', 'javascript', 'java', 'c', 'cpp'];
-const PER_LEVEL = 5;
+const MIN_PER_LEVEL = 5;
 
 const fail = (title, msg) => { throw new Error(`${title}: ${msg}`); };
 
@@ -81,7 +81,8 @@ async function build(q) {
 
 const levels = Object.groupBy(bank, (q) => q.difficulty.label);
 for (const label of ['easy', 'medium', 'hard']) {
-    if (levels[label]?.length !== PER_LEVEL) throw new Error(`expected ${PER_LEVEL} ${label} questions, found ${levels[label]?.length ?? 0}`);
+    const count = levels[label]?.length ?? 0;
+    if (count < MIN_PER_LEVEL) throw new Error(`expected at least ${MIN_PER_LEVEL} ${label} questions, found ${count}`);
 }
 
 const started = Date.now();
