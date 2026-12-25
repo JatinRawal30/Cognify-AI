@@ -1,8 +1,8 @@
 import jwt from 'jsonwebtoken';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import config from '../../config/index.js';
 import { redis } from '../../shared/redis/client.js';
-import { UnauthorizedError } from '../../shared/errors/AppError.js';
+import { BadRequestError, UnauthorizedError } from '../../shared/errors/AppError.js';
 
 const { accessSecret, refreshSecret, accessTtlSec, refreshTtlSec } = config.jwt;
 
@@ -60,4 +60,22 @@ export async function revokeAllRefreshTokens(userId) {
         const keys = Array.isArray(batch) ? batch : [batch];
         if (keys.length) await redis.del(keys);
     }
+}
+
+// --- password reset: a random token mailed to the user, valid once and for 30 minutes ---
+const RESET_TTL_SEC = 30 * 60;
+// only a hash is stored, so reading Redis doesn't give anyone a working link
+const resetKey = (token) => `pwreset:${createHash('sha256').update(token).digest('hex')}`;
+
+export async function issueResetToken(userId) {
+    const token = randomBytes(32).toString('hex');
+    await redis.set(resetKey(token), String(userId), { EX: RESET_TTL_SEC });
+    return token;
+}
+
+export async function consumeResetToken(token) {
+    // GETDEL is atomic, so a link can't be used twice
+    const userId = await redis.getDel(resetKey(token));
+    if (!userId) throw new BadRequestError('This reset link is invalid or has expired. Ask for a new one.', 'RESET_INVALID');
+    return userId;
 }

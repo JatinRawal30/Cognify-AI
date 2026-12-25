@@ -36,6 +36,16 @@ export async function logoutAll(req, res) {
     res.status(204).end();
 }
 
+export async function forgotPassword(req, res) {
+    await authService.forgotPassword(req.body);
+    res.status(204).end();
+}
+
+export async function resetPassword(req, res) {
+    await authService.resetPassword(req.body);
+    res.status(204).end();
+}
+
 export async function me(req, res) {
     res.json({ user: await authService.getMe(req.user.id) });
 }

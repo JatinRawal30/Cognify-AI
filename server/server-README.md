@@ -521,6 +521,8 @@ Environment variables are read from `server/.env` by [`src/config/index.js`](src
 | `CORS_ORIGIN` | | `http://localhost:5173` | The one browser origin allowed to send cookies (can't be `*`) |
 | `MONGODB_URI` | | `mongodb://127.0.0.1:27017/cognify` | MongoDB connection string |
 | `REDIS_URL` | | `redis://127.0.0.1:6379` | Redis connection string |
+| `SMTP_URL` | | | Sends the password reset mail (`smtp://USER:PASSWORD@HOST:587`). Empty: the mail is printed to the server console in dev |
+| `MAIL_FROM` | | `Cognify <no-reply@localhost>` | Sender of that mail |
 | `GEMINI_API_KEY` | | | Enables the interviewer, stuck detection and evaluation |
 | `GEMINI_FAST_MODEL` | | `gemini-3.5-flash-lite` | Stuck detection; fallback for the main model |
 | `GEMINI_MAIN_MODEL` | | `gemini-3.5-flash` | Interviewer and evaluation; fallback for the fast model |
@@ -542,7 +544,7 @@ Detection tuning (weights, thresholds, intervals, observation window) is deliber
 | Program output | 1 MB | `execution.sandbox.js` |
 | Message shown to the candidate | 5,000 chars (errors) · 1,500 chars (interviewer) | test runner · guard |
 | LLM timeout | 10 s per model (30 s for evaluation) | `shared/llm/client.js` |
-| Login/register | 10 per 15 min per IP | `auth.routes.js` |
+| Login/register/password reset | 10 per 15 min per IP | `auth.routes.js` |
 
 **Restarts.** Interview state lives in memory, with a copy in MongoDB: the write buffer stores telemetry, and every 5 seconds a checkpoint stores the rest (current code, counters, recent chat) in the session's `live` field. On `SIGTERM` or `SIGINT` the server writes both one last time, closes Socket.io and the HTTP server, then disconnects MongoDB and Redis. A 15-second guard forces an exit if anything hangs. On the next start `resumeInterviews` loads every active interview and its current problem back and restarts the timer; the clock is not paused, so a problem whose time ran out during the downtime ends as `timeout` right away. After a crash at most the last 5 seconds of state are missing. A problem that can't be restored ends as `interrupted`.
 

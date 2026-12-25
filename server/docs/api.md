@@ -259,7 +259,7 @@ For uptime checks and load balancers. No auth, no database access.
 
 ### 4.2 Auth
 
-> **Rate limit:** `register` and `login` share **one** counter: **10 requests per 15 minutes per IP address**, successful ones included. The 11th gets `429`. `refresh`, `logout`, `logout-all` and `me` are not limited.
+> **Rate limit:** `register`, `login`, `forgot-password` and `reset-password` share **one** counter: **10 requests per 15 minutes per IP address**, successful ones included. The 11th gets `429`. `refresh`, `logout`, `logout-all` and `me` are not limited.
 >
 > **429 response**
 > ```json
@@ -351,6 +351,28 @@ Swaps the refresh cookie for a new access + refresh pair. No body.
 | 401 | `USER_GONE` | The account was deleted |
 
 **When to call:** after any `401 TOKEN_EXPIRED`, and once when the app starts (to find out whether the user is still logged in without showing a flash of the login page). Also after a socket `connect_error` with `TOKEN_EXPIRED`.
+
+---
+
+#### `POST /api/auth/forgot-password`
+
+Mails a reset link to the address, if an account uses it. The link is `<client URL>/reset-password?token=...`; the token works once and for 30 minutes.
+
+**Body:** `{ "email": "ada@example.com" }`
+
+**Response `204`** (no body), **whether or not the account exists**, so this can't be used to find out who has one. Show "If there is an account for that email, a reset link is on its way."
+
+---
+
+#### `POST /api/auth/reset-password`
+
+Sets a new password with the token from the mail, then logs the user out everywhere (every refresh token is revoked). It does not log them in: send them to the login page.
+
+**Body:** `{ "token": "<from the link>", "password": "newpass123" }` (the password follows the `register` rules)
+
+**Response `204`** (no body)
+
+**Errors:** `400 RESET_INVALID` (unknown, expired or already used token), `400 VALIDATION_FAILED`.
 
 ---
 

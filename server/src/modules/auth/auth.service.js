@@ -1,5 +1,7 @@
+import config from '../../config/index.js';
 import { UnauthorizedError, ConflictError } from '../../shared/errors/AppError.js';
-import { createUser, getUserById, getUserWithPasswordByEmail, toPublicUser } from '../users/index.js';
+import { sendMail } from '../../shared/mail/client.js';
+import { createUser, getUserById, getUserByEmail, getUserWithPasswordByEmail, setPasswordHash, toPublicUser } from '../users/index.js';
 import { hashPassword, verifyPassword, burnPasswordCheck } from './auth.password.js';
 import {
     signAccessToken,
@@ -7,6 +9,8 @@ import {
     consumeRefreshToken,
     revokeRefreshToken,
     revokeAllRefreshTokens,
+    issueResetToken,
+    consumeResetToken,
 } from './auth.tokens.js';
 
 async function issueTokens(user) {
@@ -55,6 +59,25 @@ export async function logout(refreshToken) {
 
 export function logoutAll(userId) {
     return revokeAllRefreshTokens(userId);
+}
+
+// Answers the same whether the account exists or not, so it can't be used to find out who has one.
+export async function forgotPassword({ email }) {
+    const user = await getUserByEmail(email);
+    if (!user) return;
+    const token = await issueResetToken(user._id);
+    // corsOrigin is the client's URL. Not awaited: a slow mail server would give away that the account exists.
+    sendMail({
+        to: user.email,
+        subject: 'Reset your Cognify password',
+        text: `Hi ${user.name},\n\nOpen this link to choose a new password. It works once and expires in 30 minutes.\n\n${config.corsOrigin}/reset-password?token=${token}\n\nIf you didn't ask for this, you can ignore this email.`,
+    }).catch((err) => console.error('could not send the password reset mail:', err.message));
+}
+
+export async function resetPassword({ token, password }) {
+    const userId = await consumeResetToken(token);
+    await setPasswordHash(userId, await hashPassword(password));
+    await revokeAllRefreshTokens(userId); // logged out everywhere: whoever knew the old password is out too
 }
 
 export async function getMe(userId) {

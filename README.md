@@ -480,6 +480,8 @@ npm run dev                 # http://localhost:5173
 | `CORS_ORIGIN` | | `http://localhost:5173` | The one browser origin allowed to send cookies |
 | `MONGODB_URI` | | `mongodb://127.0.0.1:27017/cognify` | MongoDB connection string |
 | `REDIS_URL` | | `redis://127.0.0.1:6379` | Redis connection string |
+| `SMTP_URL` | | | Sends the password reset mail (`smtp://USER:PASSWORD@HOST:587`). Empty: the mail is printed to the server console in dev |
+| `MAIL_FROM` | | `Cognify <no-reply@localhost>` | Sender of that mail |
 | `GEMINI_API_KEY` | | | Enables the LLM interviewer, detection and evaluation |
 | `GEMINI_FAST_MODEL` | | `gemini-3.5-flash-lite` | Stuck detection |
 | `GEMINI_MAIN_MODEL` | | `gemini-3.5-flash` | Interviewer replies and evaluation |
@@ -541,7 +543,7 @@ Cognify-AI/
         │   ├── feedback/           # RL hint scoring
         │   ├── evaluation/         # end-of-interview report
         │   ├── questions/  users/
-        └── shared/                 # llm client, event bus, errors, middleware, db, redis
+        └── shared/                 # llm client, event bus, errors, middleware, db, redis, mail
 ```
 
 ---

@@ -16,6 +16,10 @@ export default {
         refreshTtlSec: 7 * 24 * 60 * 60,
     },
     bcryptRounds: 11,
+    mail: {
+        smtpUrl: process.env.SMTP_URL, // empty: mails are printed to the console instead (dev only)
+        from: process.env.MAIL_FROM || 'Cognify <no-reply@localhost>',
+    },
     llm: {
         apiKey: process.env.GEMINI_API_KEY,
         // fast = cheap classification (detection), main = interviewer replies. Each is the other's fallback.
