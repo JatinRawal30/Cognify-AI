@@ -473,7 +473,7 @@ The user's interviews, newest first. Query `page` (≥ 1, default 1) and `limit`
 }
 ```
 
-`status`: `active`, `completed` (every problem submitted), `timeout`, `abandoned`, `interrupted`. `solvedCount`: problems submitted with every test passing.
+`status`: `active`, `completed` (every problem submitted), `timeout`, `abandoned`, `interrupted`. `solvedCount`: problems that passed every test, submitted or graded when the time ran out.
 
 #### 🔒 `GET /api/interviews/:interviewId`
 
@@ -716,7 +716,7 @@ Any of them can produce `event-error` instead.
 | [`run-result`](#run-result) | the socket that ran | after `run-code` |
 | [`submit-result`](#submit-result) | the socket that submitted | after `submit-code` |
 | [`interviewer-message`](#interviewer-message) | the room (replies, comments, hints) or the socket (guard refusals) | any time during the interview |
-| [`session-ended`](#session-ended) | the session room | a problem ends: submit, timeout, quit, server shutdown |
+| [`session-ended`](#session-ended) | the session room | a problem ends: submit, timeout, quit, server problem |
 | [`interview-ended`](#interview-ended) | the interview room | the whole interview is over |
 | [`event-error`](#event-error) | the socket whose event failed | any failed client event |
 
@@ -1010,7 +1010,7 @@ The candidate quits without submitting.
 { "remainingMs": 1934021 }
 ```
 
-No `sessionId`: it applies to the interview this socket is in. Run your own 1-second countdown and **snap it to `remainingMs`** on each sync. The server is the only clock that counts; when it reaches 0 the interview ends with `session-ended { status: "timeout" }`.
+No `sessionId`: it applies to the interview this socket is in. Run your own 1-second countdown and **snap it to `remainingMs`** on each sync. The server is the only clock that counts; when it reaches 0 the code in the editor is graded and the interview ends with `session-ended { status: "timeout" }`.
 
 ---
 
@@ -1493,7 +1493,7 @@ If the reconnect fails with `connect_error TOKEN_EXPIRED` (or `NO_TOKEN`: the br
 
 ### 8.5 Time runs out
 
-`on session-ended { status: "timeout" }` and `interview-ended { status: "timeout" }` → stop everything, show "Time's up", go to the result page. Telemetry or runs sent after this get `SESSION_NOT_FOUND`: ignore those.
+At 0:00 the server grades the code it last received by `telemetry` with the public and hidden tests, as if it had been submitted (not when the starter code was never changed). A few seconds later: `on session-ended { status: "timeout" }` and `interview-ended { status: "timeout" }` → stop everything, show "Time's up", go to the result page. Telemetry or runs sent after this get `SESSION_NOT_FOUND`: ignore those.
 
 ### 8.6 Quitting
 
@@ -1518,7 +1518,7 @@ The socket disconnects, and socket.io reconnects when the server is back. Emit `
 | `timer-sync` interval | 10 s |
 | Active interviews per user | 1 |
 | Access token / refresh token | 15 min / 7 days |
-| Register + login rate limit | 10 per 15 min per IP, shared, successful ones included |
+| Register + login + password reset rate limit | 10 per 15 min per IP, shared, successful ones included |
 | REST body size | 1 MB |
 | Socket message size | 1 MB (socket.io default) |
 | Code (`run-code`, `submit-code`, telemetry `code`) | 50,000 characters |
@@ -1550,6 +1550,7 @@ Every `code` the API can return, in one table.
 | `TOKEN_EXPIRED` | 401 | 🔒 REST, socket handshake | Access token older than 15 min | `POST /api/auth/refresh`, retry |
 | `TOKEN_INVALID` | 401 | 🔒 REST, socket handshake | Tampered token | Login page |
 | `INVALID_CREDENTIALS` | 401 | login | Wrong email or password | Show the message |
+| `RESET_INVALID` | 400 | reset-password | Reset token unknown, expired or already used | Offer to send a new link |
 | `REFRESH_MISSING` | 401 | refresh | No refresh cookie | Login page |
 | `REFRESH_INVALID` | 401 | refresh | Refresh token expired or tampered | Login page |
 | `REFRESH_REUSED` | 401 | refresh | Refresh token used twice: every session of the user was revoked | Login page; maybe "You were logged out for security reasons" |
@@ -1574,7 +1575,7 @@ Every `code` the API can return, in one table.
 
 1. **Always send credentials** (`credentials: 'include'`, `withCredentials: true`), and serve the frontend from the exact `CORS_ORIGIN`, on the same site as the API.
 2. **One refresh at a time.** Two parallel refreshes with the same token log the user out everywhere (`REFRESH_REUSED`).
-3. **Register and login share their rate limit**, and successful attempts count. Testing login 10 times in a row locks you out for 15 minutes.
+3. **Register, login and password reset share their rate limit**, and successful attempts count. Testing login 10 times in a row locks you out for 15 minutes.
 4. **The socket doesn't re-check the token** after connecting. An expired token only matters on the next reconnect.
 5. **Don't send `language` with runs.** It's fixed at `start-interview`.
 6. **Disable Run and Submit while a run is in flight.** A second click gets `RUN_IN_PROGRESS`.

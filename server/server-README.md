@@ -323,7 +323,8 @@ sequenceDiagram
 ```
 
 - **Socket.io** verifies the same access cookie once, on the handshake. Rejections arrive as `connect_error` with `NO_TOKEN`, `TOKEN_EXPIRED` or `TOKEN_INVALID`.
-- **Rate limit:** register and login share 10 requests per 15 minutes per IP. `trust proxy` is `1`, so behind one reverse proxy the limit is per real client IP.
+- **Password reset:** `forgot-password` mails a link with a random token (stored hashed in Redis, valid once, for 30 minutes) and answers the same whether or not the account exists. `reset-password` sets the new password and revokes every refresh token of the user.
+- **Rate limit:** register, login and the two password reset routes share 10 requests per 15 minutes per IP. `trust proxy` is `1`, so behind one reverse proxy the limit is per real client IP.
 - **Roles:** `candidate` and `admin`, enforced with `requireRole(...)`.
 - Browsers must send credentials: `fetch(url, { credentials: 'include' })` and `io(url, { withCredentials: true })`.
 
@@ -410,6 +411,8 @@ erDiagram
 | `GET` | `/health` | Liveness check | |
 | `POST` | `/api/auth/register` | Create a candidate account and log in | rate-limited |
 | `POST` | `/api/auth/login` | Log in, set auth cookies | rate-limited |
+| `POST` | `/api/auth/forgot-password` | Mail a password reset link | rate-limited |
+| `POST` | `/api/auth/reset-password` | Set a new password with the mailed token | rate-limited |
 | `POST` | `/api/auth/refresh` | Rotate the refresh token | refresh cookie |
 | `POST` | `/api/auth/logout` | Revoke this refresh token, clear cookies | |
 | `POST` | `/api/auth/logout-all` | Revoke every refresh token of the user | 🔒 |
@@ -556,7 +559,7 @@ Detection tuning (weights, thresholds, intervals, observation window) is deliber
 
 ```text
 server/
-├── index.js                  # entry: Mongo + Redis, background loops, HTTP server, graceful shutdown
+├── index.js                  # entry: Mongo + Redis, background loops, resume after a restart, HTTP server, graceful shutdown
 ├── .env.example
 ├── docs/
 │   ├── api.md                # REST + Socket.io reference
@@ -573,10 +576,10 @@ server/
     │   ├── index.js          # env vars
     │   └── defaults.js       # detection tuning
     ├── modules/              # one folder per domain: *.routes / *.controller / *.service / *.model / *.socket
-    │   ├── auth/             # register, login, tokens, cookies, requireAuth / requireRole
+    │   ├── auth/             # register, login, password reset, tokens, cookies, requireAuth / requireRole
     │   ├── users/            # User model and lookups
     │   ├── questions/        # question catalogue
-    │   ├── sessions/         # lifecycle, in-memory store, timer, telemetry write buffer
+    │   ├── sessions/         # lifecycle, in-memory store, timer, telemetry write buffer, restart checkpoints
     │   ├── execution/        # Docker sandbox and test runner
     │   ├── interviewer/      # priority queue, prompts, prompt guard, transcript
     │   ├── detection/        # heuristics, SLM check, 30 s snapshot loop, trajectory
@@ -585,6 +588,7 @@ server/
     └── shared/
         ├── db/  redis/       # connections
         ├── llm/              # Gemini client with model fallback
+        ├── mail/             # SMTP sender for the password reset mail
         ├── events/           # in-process event bus
         ├── errors/           # AppError and subclasses
         ├── middleware/       # validate (Zod), errorHandler
@@ -602,6 +606,8 @@ npm test
 Uses Node's built-in test runner, no extra dependencies. The suite covers:
 
 - **Auth**: input validation, access-token signing and verification, the `requireAuth` / `requireRole` middleware (missing, expired and forged tokens), bcrypt hashing.
+- **Password reset**: the token works once and is not stored in the clear; the new password follows the register rules. Redis is replaced by a fake here.
+- **Restart and timeout**: a running problem is restored from its MongoDB document with its clock, a clock that ran out during the downtime fires at once, and a timeout grades the code in the editor. MongoDB and the test runner are replaced by fakes here.
 - **Test runner**: output comparison (float tolerance, order-insensitive arrays), hidden-test redaction and the mapping of every sandbox failure to a status. The Docker sandbox is replaced by a fake here.
 - **API**: `/health`, request validation and CORS, through the real Express app.
 - **Sandbox integration**: a real Two Sum solution run against the question bank's harness in Docker. Skipped when Docker or `python:3.12-alpine` isn't available.

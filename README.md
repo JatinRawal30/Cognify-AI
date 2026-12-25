@@ -100,7 +100,7 @@ Cognify recreates that. It streams editor telemetry to the server, turns it into
 - **📬 Per-session priority queue for the interviewer.** `CANDIDATE_MESSAGE` > `CODE_RUN` > `PROACTIVE_GUIDANCE`, one LLM call in flight per session, and stale jobs are dropped (a new run comment replaces a waiting one; a candidate message cancels a pending hint).
 - **🔁 Reinforcement-learning feedback loop (data collection).** After every proactive hint, the system observes the next 3 minutes and scores the hint +1 / 0 / −1 based on test progress, stuck-score recovery and how the candidate replied. Every record stores the weights and threshold in effect, ready for offline tuning.
 - **🧯 Graceful degradation everywhere.** Gemini is optional: the fast and main models fall back to each other, detection falls back to the heuristic, the interviewer falls back to curated hint templates, and the evaluation falls back to a conservative, data-only report.
-- **🔐 Production-grade auth.** JWT access + refresh tokens in `httpOnly` cookies, refresh-token rotation with **reuse detection** (a replayed token revokes every session for that user), bcrypt, Zod validation and rate-limited login/register.
+- **🔐 Production-grade auth.** JWT access + refresh tokens in `httpOnly` cookies, refresh-token rotation with **reuse detection** (a replayed token revokes every session for that user), bcrypt, Zod validation, rate-limited login/register and password reset by a single-use emailed link.
 - **✅ A question bank that tests itself.** Each of the curated problems ships with a reference solution and starter code in **Python, JavaScript, Java, C and C++**; the build script runs every one of them through the Docker sandbox before writing the bank.
 
 ---
@@ -278,7 +278,7 @@ flowchart TB
 **Design choices worth calling out**
 
 - **Modular monolith.** One Node.js process, one folder per domain (`routes / controller / service / model / socket`). Modules talk through a small in-process event bus instead of importing each other, so detection, interviewer, feedback and evaluation stay decoupled and can be split out later.
-- **In-memory first, persist second.** Live interview state is the source of truth for real-time decisions; MongoDB gets batched writes. This keeps detection reads at memory speed and turns ~60 telemetry writes per session per minute into 12 batched ones.
+- **In-memory first, persist second.** Live interview state is the source of truth for real-time decisions; MongoDB gets batched writes, plus a checkpoint every 5 s that a restarted server resumes running interviews from. This keeps detection reads at memory speed and turns ~60 telemetry writes per session per minute into 12 batched ones.
 - **Hidden tests never leave the server.** They're `select: false` in the schema, and the test runner nulls input, expected and actual output for hidden cases, so the client only learns pass/fail.
 
 ---
@@ -500,7 +500,7 @@ Detection tuning (weights, thresholds, intervals) lives in [`server/src/config/d
 | Where | Script | What it does |
 |---|---|---|
 | server | `npm run dev` | Start with file watching |
-| server | `npm test` | Unit tests (auth, test runner, API) plus a real sandbox run when Docker is available |
+| server | `npm test` | Unit tests (auth, password reset, test runner, restart recovery, API) plus a real sandbox run when Docker is available |
 | server | `npm run seed:questions` | Upsert the question bank into MongoDB |
 | server | `npm run build:questions` | Run every reference solution and starter in all 5 languages through Docker, then write the bank |
 | client | `npm run dev` / `build` / `lint` | Vite dev server, production build, ESLint |
@@ -517,7 +517,7 @@ Cognify-AI/
 ├── client/                         # React + TypeScript (Vite)
 │   └── src/
 │       ├── features/
-│       │   ├── auth/               # login, register, auth context, route guard
+│       │   ├── auth/               # login, register, password reset, auth context, route guard
 │       │   ├── dashboard/          # level picker, stats, last-evaluation note
 │       │   ├── home/               # landing page
 │       │   ├── interview/          # room layout, editor, console, chat, timer

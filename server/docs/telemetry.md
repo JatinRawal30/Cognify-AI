@@ -320,14 +320,14 @@ The buffer is detached before the write, so telemetry arriving during the write 
 
 | Collection | Model and file | One document per | Telemetry it holds |
 | --- | --- | --- | --- |
-| `sessions` | `Session`, `sessions/sessions.model.js` | Problem | `events[]`: every `EDIT` and `PASTE` as `{ timestamp, type, payload }`. `lineHistory`: map of line number to `{ timestamp, content, metrics }`. `tabEvents[]`: `{ timestamp, type, durationMs }`. Also `allSubmissions[]`, `finalResults`, `interviewSummary`. |
+| `sessions` | `Session`, `sessions/sessions.model.js` | Problem | `events[]`: every `EDIT` and `PASTE` as `{ timestamp, type, payload }`. `lineHistory`: map of line number to `{ timestamp, receivedAt, content, metrics }`. `tabEvents[]`: `{ timestamp, type, durationMs }`. Also `allSubmissions[]`, `finalResults`, `interviewSummary`, and `live` while the problem is active (the restart checkpoint, see above). |
 | `snapshots` | `Snapshot`, `detection/detection.model.js` | 30-second cycle of one session | The code at that moment, the stuck metrics, zone, help level, and the fast LLM's prompt and answer when it was asked. Deleted after 30 days by a TTL index. |
 | `chat_logs` | `ChatLog`, `interviewer/interviewer.model.js` | Interviewer LLM call | Trigger, prompt, reply, `helpLevel`, `struggleScore` and the code at that moment |
 | `rl_feedback` | `RlFeedback`, `feedback/feedback.model.js` | Unprompted hint | The stuck index before and after the hint, the weights and threshold in use, and a reward of 1, 0 or −1 |
 
 Runs are not buffered. `recordRun` pushes each Run and Submit to `allSubmissions` straight away.
 
-The server's `receivedAt` stamp exists only in memory. The saved `lineHistory` keeps the browser's `timestamp`.
+The saved `lineHistory` keeps both the browser's `timestamp` and the server's `receivedAt`, so the detector's 3-minute window still works after a restart.
 
 The counters (`pasteCount`, `tabAwayCount`, `tabAwayTotalMs`) are not fields of the `sessions` document. They are saved inside each snapshot's `metrics`, and they can be recounted from `events` and `tabEvents`.
 
@@ -820,10 +820,10 @@ The weights must add up to 1, or the stuck index leaves the 0 to 100 scale. Thes
 
 ### Storage
 
-- **Live state is in one process's memory.** The session state, the write buffer, the interviewer queue and the feedback timers are all in-memory maps. A crash loses up to 5 seconds of buffered telemetry and all counters. Running more than one server instance would need shared storage; the code comments name Redis.
+- **Live state is in one process's memory.** The session state, the write buffer, the interviewer queue and the feedback timers are all in-memory maps. A crash loses up to 5 seconds of buffered telemetry and counters; the rest is restored from MongoDB on the next start. The interviewer queue and the feedback timers are not restored. Running more than one server instance would need shared storage; the code comments name Redis.
 - **Line history grows for the whole problem.** `state.lineHistory` and `state.tabEvents` are never trimmed in memory.
 - **`events` has no cap.** Every keystroke adds an element to one `sessions` document, and MongoDB limits a document to 16 MB.
-- **Saved timestamps are the browser's.** The model's comment describes `events[].timestamp` as milliseconds since the start of the problem, but the client sends `Date.now()`, an epoch time. The server's `receivedAt` is not saved.
+- **Saved timestamps are the browser's.** The model's comment describes `events[].timestamp` as milliseconds since the start of the problem, but the client sends `Date.now()`, an epoch time. Only line versions also carry the server's `receivedAt`.
 - **Snapshots expire after 30 days.** After that the stuck trajectory of a problem cannot be rebuilt.
 - **Four state fields are written and never read:** `lastTabAwayTs`, `lastRunError`, `lastRunTestResults` and `snapshotCount`.
 
