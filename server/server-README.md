@@ -153,7 +153,7 @@ sequenceDiagram
     REST-->>C: Set-Cookie accessToken, refreshToken
     C->>REST: GET /api/questions
     C->>WS: connect (cookie sent automatically)
-    C->>WS: start-session { questionId, language }
+    C->>WS: start-interview { level, language }
     WS->>S: create state + server-side timer
     WS-->>C: session-created
     loop every 10 s
@@ -179,8 +179,8 @@ sequenceDiagram
 
 ```mermaid
 stateDiagram-v2
-    [*] --> active: start-session
-    active --> active: rejoin-session (reconnect)
+    [*] --> active: start-interview, or the previous problem was submitted
+    active --> active: resume-interview (reconnect)
     active --> submitted: submit-code
     active --> active: server restart (restored from MongoDB)
     active --> timeout: timer runs out (the code in the editor is graded)
@@ -427,12 +427,13 @@ erDiagram
 
 | Client → server | Server → client |
 |---|---|
-| `start-session` · `rejoin-session` | `session-created` · `session-resumed` |
+| `start-interview` · `resume-interview` | `session-created` · `session-resumed` |
 | `telemetry` (no reply) | `timer-sync` (every 10 s) |
 | `run-code` | `run-result` |
 | `submit-code` | `submit-result` |
 | `chat-message` | `interviewer-message` |
 | `end-session` | `session-ended` |
+| | `interview-ended` (the whole interview is over) |
 | | `event-error` (one channel for every handler failure) |
 
 ### Errors
