@@ -8,7 +8,7 @@ const ENDED: Record<Exclude<InterviewStatus, 'active'> | 'unknown', [title: stri
   completed: ['Interview complete', 'You submitted every problem. Your results are being written now.'],
   timeout: ["Time's up", 'The interview ended when the clock reached zero.'],
   abandoned: ['Interview ended', 'You ended this interview.'],
-  interrupted: ['Interview stopped', "The interview was stopped because the server restarted. It doesn't count against you."],
+  interrupted: ['Interview stopped', "A server problem stopped the interview. It doesn't count against you."],
   unknown: ['Interview ended', 'This interview ended while you were away.'],
 };
 

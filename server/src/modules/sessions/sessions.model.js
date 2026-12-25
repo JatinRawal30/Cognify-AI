@@ -4,6 +4,7 @@ const { Mixed, ObjectId } = mongoose.Schema.Types;
 
 const lineVersionSchema = new mongoose.Schema({
     timestamp: Number,
+    receivedAt: Number, // server time, detection's window uses it
     content: String,
     metrics: { // only on LINE_METRICS events
         activeMs: Number,
@@ -100,6 +101,9 @@ const sessionSchema = new mongoose.Schema({
         generatedAt: Date,
         fallbackUsed: Boolean, // LLM failed: built from the raw numbers only
     },
+
+    // while active only: the in-memory state a restart can't rebuild from the fields above (current code, counters, recent chat)
+    live: { type: Mixed, select: false },
 
     meta: Mixed,
 }, { timestamps: true, collection: 'sessions' });

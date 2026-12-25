@@ -302,7 +302,7 @@ Telemetry lives in three places on the server. Memory is the source of truth whi
 | `observationUntil` | `handleJob` | Set when a hint is delivered. The detector holds off until then. |
 | `hintsGiven` | `handleJob` | `{ at, helpLevel }` per unprompted hint, for the evaluation |
 
-The state is lost if the server process dies. On a clean shutdown (`SIGTERM` or `SIGINT`), `server/index.js` ends every active session as `interrupted`, which flushes its telemetry first.
+A copy of this state is kept in MongoDB so a restart can load it back: the write buffer stores the telemetry, and every 5 seconds `checkpointSessions` stores the rest in the session's `live` field (removed when the problem ends). On a clean shutdown (`SIGTERM` or `SIGINT`), `server/index.js` writes both one last time; after a crash at most the last 5 seconds are missing. On the next start `resumeInterviews` restores every running problem.
 
 ### 2. The write buffer
 
@@ -688,8 +688,8 @@ Every function, class and model that touches telemetry, in the order the data fl
 
 | File | Name | Role |
 | --- | --- | --- |
-| `index.js` | `startServer()` | Starts `startWriteBufferFlusher`, `startSnapshotLoop`, `startFeedback` and `startEvaluation` |
-| `index.js` | `shutdown(signal)` | Ends active sessions as `interrupted`, which flushes their telemetry |
+| `index.js` | `startServer()` | Starts `startWriteBufferFlusher`, `startCheckpoints`, `startSnapshotLoop`, `startFeedback` and `startEvaluation`, then `resumeInterviews` |
+| `index.js` | `shutdown(signal)` | `saveActiveSessions`: flushes telemetry and checkpoints every active session, so the next start can restore it |
 | `src/socket.js` | `initSocket(httpServer)`, `authenticateSocket` | Creates the socket server, checks the login cookie, registers every module's handlers |
 | `src/shared/socket/safe.js` | `safe(socket, event, handler)` | Turns a thrown error into `event-error` |
 | `src/shared/middleware/validate.js` | `parseOrThrow(schema, payload)` | Zod validation |

@@ -16,7 +16,7 @@ const STATUS: Record<SessionStatus, string> = {
   submitted: 'Submitted',
   timeout: 'Time ran out',
   abandoned: 'Ended early',
-  interrupted: 'Stopped by a server restart',
+  interrupted: 'Stopped by a server problem',
 };
 
 const RATING_CLASS: Record<Rating, string> = {
@@ -40,7 +40,7 @@ const INTERVIEW_STATUS: Record<InterviewStatus, string> = {
   completed: 'Completed',
   timeout: 'Time ran out',
   abandoned: 'Ended early',
-  interrupted: 'Stopped by a server restart',
+  interrupted: 'Stopped by a server problem',
 };
 
 // an evaluation is written in the background after each problem ends; interrupted problems never get one
@@ -219,7 +219,7 @@ function Verdict({ session: s, gaveUp }: { session: SessionDetail; gaveUp: boole
           : 'No solution was submitted, so the hidden tests never ran.'}
       </p>
       {s.status === 'interrupted' && (
-        <p className={styles.faded}>The server restarted during this interview, so it wasn't evaluated. This doesn't count against you.</p>
+        <p className={styles.faded}>A server problem stopped this interview, so it wasn't evaluated. This doesn't count against you.</p>
       )}
     </section>
   );

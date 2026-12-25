@@ -1,5 +1,6 @@
-// in-memory session state, source of truth during an interview (LLD 2). Mongo catches up via the write buffer.
-// shortcut: lost on restart and not shared across instances, move to Redis if we run more than one server
+// in-memory session state, source of truth during an interview (LLD 2). Mongo catches up via the write buffer
+// and a checkpoint every few seconds, and a restart loads it back from there (sessions.service.js).
+// shortcut: not shared across instances, move to Redis if we run more than one server
 const sessions = new Map();
 
 export function createSessionState({ sessionId, interviewId, problemIndex, userId, questionId, language, difficulty, initialCode, timeLimit }) {
@@ -46,6 +47,11 @@ export function createSessionState({ sessionId, interviewId, problemIndex, userI
         observationUntil: null, // set by the interviewer after a hint, detection holds off until then
     };
     sessions.set(sessionId, state);
+    return state;
+}
+
+export function restoreSessionState(state) {
+    sessions.set(state.sessionId, state);
     return state;
 }
 
