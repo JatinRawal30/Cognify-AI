@@ -705,7 +705,7 @@ Every event below (except `start-interview` and `resume-interview`) first checks
 | Failure | `code` |
 |---|---|
 | `sessionId` not a UUID | `VALIDATION_FAILED` |
-| No such active session (never existed, already ended, or the server restarted) | `SESSION_NOT_FOUND` |
+| No such active session (never existed or already ended) | `SESSION_NOT_FOUND` |
 | Session belongs to another user | `FORBIDDEN` |
 
 ---
@@ -762,7 +762,7 @@ Re-attaches a socket to the user's running interview: after a page refresh, a re
 
 **Reply:** [`session-resumed`](#session-resumed)
 
-**Errors:** `NO_ACTIVE_INTERVIEW` (none running: it ended while you were away, it was never started, **or the server restarted**: in-memory interviews don't survive a restart).
+**Errors:** `NO_ACTIVE_INTERVIEW` (none running: it ended while you were away, or it was never started). A server restart is not one of the causes: running interviews are restored.
 
 **Next:** restore the editor with `currentCode` and the countdown from `remainingMs`. On `NO_ACTIVE_INTERVIEW`, check `GET /api/interviews` for how it ended.
 
@@ -1113,7 +1113,7 @@ How to show each `status`:
 | `submitted` | `submit-code` | yes | Go to the result page |
 | `timeout` | The clock reached 0. The server first grades the code in the editor with the hidden tests, so this arrives a few seconds after 0:00; `run-code` and `submit-code` get `RUN_IN_PROGRESS` meanwhile | yes | "Time's up", then the result page |
 | `abandoned` | `end-session` | yes | Result page (or home) |
-| `interrupted` | **The server restarted** mid-interview (deploy, crash recovery) | **no** | "The interview was stopped because the server restarted. Sorry about that." and offer to start a new one. Not the candidate's fault. |
+| `interrupted` | A server problem: the problem could not be restored after a crash, or the next problem failed to start. A normal restart does **not** cause this | **no** | "A server problem stopped the interview. Sorry about that." and offer to start a new one. Not the candidate's fault. |
 
 **Do:** stop telemetry and the countdown, disable the editor, clear the stored `sessionId`.
 
@@ -1132,7 +1132,7 @@ How to show each `status`:
 | `completed` | Every problem was submitted |
 | `timeout` | The clock reached 0 (or no time was left for the next problem) |
 | `abandoned` | `end-session` |
-| `interrupted` | The server restarted |
+| `interrupted` | A server problem (see `session-ended`) |
 
 **Do:** stop telemetry and the countdown, go to the result page (`GET /api/interviews/:interviewId`).
 
@@ -1479,7 +1479,7 @@ Confirm → `emit end-session { sessionId }` → `on session-ended { status: "ab
 
 ### 8.7 Server restart
 
-All active interviews receive `session-ended { status: "interrupted" }` (and their interview ends as `interrupted`) just before the server goes down. Then the socket disconnects and socket.io reconnects when the server is back. Show the apology and offer a new interview. Don't try to rejoin.
+The socket disconnects, and socket.io reconnects when the server is back. Emit `resume-interview` on every `connect`, as after any dropped connection: the interview was restored and `session-resumed` puts you back in the same problem with the code the server last saw. The clock kept running during the downtime. If the time ran out meanwhile, `resume-interview` answers `NO_ACTIVE_INTERVIEW`: go to the result page.
 
 ### 8.8 Logout
 
@@ -1561,7 +1561,7 @@ Every `code` the API can return, in one table.
 9. **The interviewer doesn't comment on every run.** Silence after a run is normal (same error again, same result again, success after success).
 10. **`session-resumed` has no question.** Fetch `GET /api/questions/:questionId`.
 11. **Trust `remainingMs`, not the browser clock.** Snap your countdown on every `timer-sync`.
-12. **Interviews don't survive a server restart.** You get `session-ended { status: "interrupted" }` first; a later `resume-interview` returns `NO_ACTIVE_INTERVIEW`.
+12. **Interviews survive a server restart.** You only see a disconnect; `resume-interview` after reconnecting continues the same problem.
 13. **The evaluation is asynchronous.** Poll until `interviewSummary.generatedAt` exists; never for `interrupted`.
 14. **Hidden test details are always `null`.** Show them as "Hidden test N: passed/failed".
 15. **Someone else's session is a 404**, not a 403, on REST. On sockets it's `FORBIDDEN`.

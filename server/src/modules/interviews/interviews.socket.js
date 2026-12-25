@@ -4,17 +4,33 @@ import { parseOrThrow } from '../../shared/middleware/validate.js';
 import { safe } from '../../shared/socket/safe.js';
 import { getQuestionById } from '../questions/index.js';
 import { gradeOnTimeout } from '../execution/index.js';
-import { startSession, endSession, getSessionState } from '../sessions/index.js';
+import { startSession, endSession, getSessionState, restoreSession, interruptLostSessions } from '../sessions/index.js';
 import {
     attachSession, createInterview, describeInterview, finishInterview,
-    getActiveInterviewForUser, getInterviewState, recordSolved, remainingMs,
+    getActiveInterviewForUser, getInterviewState, loadActiveInterviews, recordSolved, remainingMs,
 } from './interviews.service.js';
 import { startInterviewSchema } from './interviews.validation.js';
+
+// What a problem's clock does. ref.sessionId is filled in once the session exists; the callbacks fire on a later tick.
+const clock = (io, ref) => ({
+    onTick: (ms) => io.to(ref.sessionId).emit('timer-sync', { remainingMs: ms }),
+    onTimeout: async () => {
+        const { sessionId } = ref;
+        try {
+            // the code in the editor is graded with the hidden tests, as if it had been submitted at the last second
+            const state = getSessionState(sessionId);
+            const finalResults = state?.status === 'active' ? await gradeOnTimeout(state) : undefined;
+            if (await endSession(sessionId, 'timeout', { finalResults })) io.to(sessionId).emit('session-ended', { sessionId, status: 'timeout' });
+        } catch (err) {
+            console.error(`timeout for session ${sessionId} failed:`, err);
+        }
+    },
+});
 
 // Starts problem `index` on whatever time the interview has left, and tells every tab of the interview.
 // Sockets join two rooms: the interview's (lives across problems) and the current problem's session.
 async function launchProblem(io, interview, index) {
-    let sessionId; // assigned below; the timer callbacks fire on a later tick
+    const ref = {};
     const { state, question } = await startSession({
         interviewId: interview.interviewId,
         problemIndex: index,
@@ -22,19 +38,9 @@ async function launchProblem(io, interview, index) {
         questionId: interview.questionIds[index],
         language: interview.language,
         timeLimit: remainingMs(interview),
-        onTick: (ms) => io.to(sessionId).emit('timer-sync', { remainingMs: ms }),
-        onTimeout: async () => {
-            try {
-                // the code in the editor is graded with the hidden tests, as if it had been submitted at the last second
-                const state = getSessionState(sessionId);
-                const finalResults = state?.status === 'active' ? await gradeOnTimeout(state) : undefined;
-                if (await endSession(sessionId, 'timeout', { finalResults })) io.to(sessionId).emit('session-ended', { sessionId, status: 'timeout' });
-            } catch (err) {
-                console.error(`timeout for session ${sessionId} failed:`, err);
-            }
-        },
+        ...clock(io, ref),
     });
-    sessionId = state.sessionId;
+    const sessionId = ref.sessionId = state.sessionId;
     await attachSession(interview, sessionId, index);
 
     io.in(interview.interviewId).socketsJoin(sessionId);
@@ -84,6 +90,20 @@ export function registerInterviewSocketHandlers(socket, io) {
             interview: describeInterview(interview),
         });
     });
+}
+
+// Once at boot, before the server listens: interviews that were running when the server stopped carry on.
+// The browsers reconnect by themselves and send resume-interview, which finds them here again.
+export async function resumeInterviews(io) {
+    let resumed = 0;
+    for (const interview of await loadActiveInterviews()) {
+        const sessionId = interview.currentSessionId;
+        // no running problem to go back to: the server died between two problems, or before the first save
+        if (sessionId && await restoreSession(sessionId, clock(io, { sessionId }))) resumed++;
+        else await finishInterview(interview, 'interrupted');
+    }
+    await interruptLostSessions();
+    if (resumed) console.log(`picked up ${resumed} interview(s) that were running before the restart`);
 }
 
 // once at boot: a problem ended, so start the next one or end the interview

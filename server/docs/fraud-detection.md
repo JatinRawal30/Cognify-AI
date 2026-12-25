@@ -234,7 +234,7 @@ When a problem ends, one more LLM call writes the summary, strengths, weaknesses
 
 | Where | What | When |
 | --- | --- | --- |
-| Session state, in server memory | The counters and lists from the server section, plus chat counters and the injection lock time. | Live, for as long as the problem is active. Lost if the server restarts. |
+| Session state, in server memory | The counters and lists from the server section, plus chat counters and the injection lock time. | Live, for as long as the problem is active. Checkpointed to MongoDB every 5 s, so it comes back after a server restart. |
 | `Session` document, MongoDB | `events` (every `EDIT` and `PASTE` with its text and `source`), `lineHistory`, `tabEvents`. | Every 5 seconds through the write buffer. |
 | `Snapshot` document, MongoDB | The stuck detector's metrics, including `pasteCount`, `tabAwayCount` and `tabAwayTotalMs` at that moment. | Every 30 seconds per active session. |
 | `ChatLog` document, MongoDB | One record per LLM call: trigger (`PASTE_DETECTED` for a paste question), priority, the full prompt, the raw response, the text sent, the code at that moment, and whether the fallback or code stripping was used. | After each interviewer reply. |
@@ -321,6 +321,6 @@ The detection values are kept in `defaults.js` instead of environment variables 
 - **Tools that type for the user.** Only real paste events and drops are labelled as pastes. Text entered by a tool that simulates keystrokes arrives as edits.
 - **Small or frequent pastes.** A paste under 25 characters is counted but never asked about. After one paste question, further pastes on that problem are silent for 2 minutes.
 - **No automatic penalty.** Paste and tab counts reach the evaluation as plain numbers. Nothing lowers a rating by rule, and the results page does not show the counts.
-- **Counters reset on a server restart.** Live state is in memory. A restart ends running interviews as interrupted. Events already written to MongoDB are kept.
+- **A crash can lose a few seconds of counters.** Live state is in memory and checkpointed to MongoDB every 5 seconds; a restart restores it from there. Events already written to MongoDB are kept.
 - **No camera, microphone, screen recording or browser lockdown.** Cognify watches the editor and the tab, nothing else.
 - **No reviewer report.** The counts and raw events are in the database, but no page or endpoint lists a candidate's pastes and tab switches for a reviewer.

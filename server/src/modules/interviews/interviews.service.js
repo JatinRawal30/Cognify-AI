@@ -13,12 +13,11 @@ export const LEVELS = {
     extreme: { difficulties: ['hard', 'hard'], minutes: 120 },
 };
 
-// running interviews only. shortcut: in memory like the session store, lost on restart; move to Redis with it.
+// running interviews only. In memory like the session store; loadActiveInterviews brings them back after a restart.
 const active = new Map(); // interviewId -> state
 
 export const getInterviewState = (interviewId) => active.get(interviewId);
 export const getActiveInterviewForUser = (userId) => [...active.values()].find((i) => i.userId === userId);
-export const getActiveInterviews = () => [...active.values()];
 export const remainingMs = (interview) => Math.max(0, interview.startTime + interview.timeLimit - Date.now());
 
 function assertNoActiveInterview(userId) {
@@ -63,6 +62,27 @@ export async function createInterview({ userId, level, language }) {
         throw err;
     }
     return interview;
+}
+
+// after a restart: every interview Mongo still has as active, back in memory. All of its state is in the document.
+export async function loadActiveInterviews() {
+    const docs = await Interview.find({ status: 'active' }).lean();
+    return docs.map((doc) => {
+        const interview = {
+            interviewId: doc.interviewId,
+            userId: String(doc.userId),
+            level: doc.level,
+            language: doc.language,
+            questionIds: doc.questionIds.map(String),
+            problemIndex: Math.max(0, doc.sessionIds.length - 1),
+            currentSessionId: doc.sessionIds.at(-1) ?? null,
+            startTime: doc.startTime,
+            timeLimit: doc.timeLimit,
+            status: 'active',
+        };
+        active.set(interview.interviewId, interview);
+        return interview;
+    });
 }
 
 export async function attachSession(interview, sessionId, problemIndex) {

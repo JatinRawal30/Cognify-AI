@@ -6,7 +6,7 @@ import { bus, EVENTS } from '../../shared/events/bus.js';
 import { getQuestionById } from '../questions/index.js';
 import { getUserById } from '../users/index.js';
 import { Session } from './sessions.model.js';
-import { createSessionState, getSessionState, deleteSessionState, getActiveSessions } from './sessions.store.js';
+import { createSessionState, restoreSessionState, getSessionState, deleteSessionState, getActiveSessions } from './sessions.store.js';
 import { createTimer, clearTimer } from './sessions.timer.js';
 import { bufferTelemetry, flushSession } from './sessions.writeBuffer.js';
 
@@ -55,6 +55,7 @@ export async function startSession({ interviewId, problemIndex, userId, question
             startTime: state.startTime,
             timeLimit: state.timeLimit,
             candidate: { name: user.name, email: user.email }, // snapshot, survives a later profile edit
+            live: liveOf(state),
         });
     } catch (err) {
         deleteSessionState(state.sessionId);
@@ -63,6 +64,49 @@ export async function startSession({ interviewId, problemIndex, userId, question
 
     createTimer(state.sessionId, { startTime: state.startTime, timeLimit: state.timeLimit, onTick, onTimeout });
     return { state, question };
+}
+
+// --- surviving a restart ---
+// Mongo already has the three big lists (the write buffer and recordRun store them). `live` is the rest of the state.
+const CHECKPOINT_INTERVAL_MS = 5_000;
+const liveOf = ({ lineHistory, tabEvents, submissions, ...live }) => live;
+
+export function checkpointSessions() {
+    return Promise.all(getActiveSessions().map((state) => Session.updateOne({ sessionId: state.sessionId, status: 'active' }, { $set: { live: liveOf(state) } })
+        .catch((err) => console.error(`checkpoint failed for session ${state.sessionId}:`, err.message))));
+}
+
+export const startCheckpoints = () => setInterval(checkpointSessions, CHECKPOINT_INTERVAL_MS);
+
+// before a shutdown: write everything out, so the next start can pick the interviews up again
+export async function saveActiveSessions() {
+    await Promise.all(getActiveSessions().map((state) => flushSession(state.sessionId)));
+    await checkpointSessions();
+}
+
+// After a restart: a problem that was running goes back into memory with its clock running. The clock never stopped,
+// so one that ran out while the server was down fires straight away. Returns null when there is nothing to restore.
+export async function restoreSession(sessionId, { onTick, onTimeout }) {
+    const doc = await Session.findOne({ sessionId, status: 'active' }).select('+live').lean();
+    if (!doc?.live) return null;
+
+    const state = restoreSessionState({
+        ...doc.live,
+        // Mongo stores the line numbers as strings
+        lineHistory: new Map(Object.entries(doc.lineHistory ?? {}).map(([line, versions]) => [Number(line), versions])),
+        tabEvents: doc.tabEvents ?? [],
+        submissions: doc.allSubmissions ?? [],
+    });
+    createTimer(sessionId, { startTime: state.startTime, timeLimit: state.timeLimit, onTick, onTimeout });
+    return state;
+}
+
+// active in Mongo but not in memory after the restore: the server died before it could be saved, or between two problems
+export function interruptLostSessions() {
+    return Session.updateMany(
+        { status: 'active', sessionId: { $nin: getActiveSessions().map((s) => s.sessionId) } },
+        { $set: { status: 'interrupted', endTime: Date.now() }, $unset: { live: 1 } },
+    );
 }
 
 // every socket event about a running problem goes through this, so nobody can touch another user's session
@@ -79,9 +123,10 @@ export function applyTelemetry(state, { code, edits = [], pastes = [], lineUpdat
 
     // receivedAt is server time, so detection's 3-min window doesn't depend on the browser's clock
     const receivedAt = Date.now();
-    for (const { line, ...version } of lineUpdates) {
+    const lineVersions = lineUpdates.map((update) => ({ ...update, receivedAt })); // stored too, so the window survives a restart
+    for (const { line, ...version } of lineVersions) {
         if (!state.lineHistory.has(line)) state.lineHistory.set(line, []);
-        state.lineHistory.get(line).push({ ...version, receivedAt });
+        state.lineHistory.get(line).push(version);
     }
 
     // moving your own code around is not worth counting; code brought in from elsewhere is
@@ -106,7 +151,7 @@ export function applyTelemetry(state, { code, edits = [], pastes = [], lineUpdat
             ...edits.map(({ timestamp, ...payload }) => ({ timestamp, type: 'EDIT', payload })),
             ...pastes.map(({ timestamp, ...payload }) => ({ timestamp, type: 'PASTE', payload })),
         ],
-        lineVersions: lineUpdates,
+        lineVersions,
         tabEvents,
     });
 }
@@ -169,7 +214,7 @@ export async function endSession(sessionId, status, { finalResults } = {}) {
 
     await flushSession(sessionId);
     try {
-        await Session.updateOne({ sessionId }, { $set: { status, endTime: state.endTime, ...(finalResults && { finalResults }) } });
+        await Session.updateOne({ sessionId }, { $set: { status, endTime: state.endTime, ...(finalResults && { finalResults }) }, $unset: { live: 1 } });
     } catch (err) {
         console.error(`could not save end of session ${sessionId}:`, err.message);
     }

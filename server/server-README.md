@@ -68,7 +68,7 @@ It runs candidate code in hardened Docker containers, turns live editor telemetr
 - **Memory-first state, batched persistence.** Detection reads live state at memory speed, while MongoDB receives one batched `$push` per session every 5 seconds, re-queued in order on failure.
 - **Every LLM path can fail safely.** Fast and main models fall back to each other, then to heuristics, curated hint templates or a data-only evaluation. The server runs without a Gemini key.
 - **Hidden tests never leave the server.** `select: false` in the schema, and the runner redacts input, expected and actual output for hidden cases.
-- **Graceful shutdown.** On `SIGTERM`/`SIGINT` every live interview is ended as `interrupted`, its telemetry flushed and the candidate notified before the process exits.
+- **Interviews survive a restart.** Live state is checkpointed to MongoDB every 5 s and on `SIGTERM`/`SIGINT`; the next start loads every running interview back, with its clock, and the browsers reconnect into it.
 - **Validated at every edge.** Zod schemas on every REST body and socket payload, with size caps so one client can't fill memory or MongoDB.
 - **Self-testing question bank.** `npm run build:questions` runs every reference solution and starter skeleton in all five languages through the sandbox before writing the bank.
 
@@ -182,9 +182,10 @@ stateDiagram-v2
     [*] --> active: start-session
     active --> active: rejoin-session (reconnect)
     active --> submitted: submit-code
-    active --> timeout: timer runs out
+    active --> active: server restart (restored from MongoDB)
+    active --> timeout: timer runs out (the code in the editor is graded)
     active --> abandoned: end-session
-    active --> interrupted: server shutdown
+    active --> interrupted: lost in a crash, or the next problem failed to start
     submitted --> [*]
     timeout --> [*]
     abandoned --> [*]
@@ -543,7 +544,7 @@ Detection tuning (weights, thresholds, intervals, observation window) is deliber
 | LLM timeout | 10 s per model (30 s for evaluation) | `shared/llm/client.js` |
 | Login/register | 10 per 15 min per IP | `auth.routes.js` |
 
-**Graceful shutdown.** On `SIGTERM` or `SIGINT` the server ends every active interview as `interrupted`, flushes its telemetry, tells the candidate, closes Socket.io and the HTTP server, then disconnects MongoDB and Redis. A 15-second guard forces an exit if anything hangs.
+**Restarts.** Interview state lives in memory, with a copy in MongoDB: the write buffer stores telemetry, and every 5 seconds a checkpoint stores the rest (current code, counters, recent chat) in the session's `live` field. On `SIGTERM` or `SIGINT` the server writes both one last time, closes Socket.io and the HTTP server, then disconnects MongoDB and Redis. A 15-second guard forces an exit if anything hangs. On the next start `resumeInterviews` loads every active interview and its current problem back and restarts the timer; the clock is not paused, so a problem whose time ran out during the downtime ends as `timeout` right away. After a crash at most the last 5 seconds of state are missing. A problem that can't be restored ends as `interrupted`.
 
 **Scaling notes.** Live session state, the interviewer queue, the sandbox concurrency limit and the event bus are in-process by design, which keeps a single instance simple and cheap. Running several instances means moving them to Redis (and the sandbox queue to BullMQ). These spots are marked as `shortcut:` comments in the code.
 
