@@ -54,7 +54,7 @@ src/
 │   └── middleware/validate.js         parseOrThrow(schema, data) → ValidationError
 └── modules/
     ├── execution/
-    │   ├── index.js                   public API: registerExecutionSocketHandlers
+    │   ├── index.js                   public API: registerExecutionSocketHandlers, gradeOnTimeout
     │   ├── execution.socket.js        run-code / submit-code handlers, grading, finalResults
     │   ├── execution.validation.js    zod schema for { sessionId, code }
     │   ├── execution.testRunner.js    code + harness → sandbox → parse → compare
@@ -338,6 +338,16 @@ If the program didn't produce results (for example a compile error), every test 
 5. Removes the session from memory
 
 It returns `null` if the session already ended, so `session-ended` is only broadcast once. That event goes to the **whole room** (`io.to(sessionId)`), so every tab the candidate has open learns that the session is over.
+
+### When time runs out instead
+
+A problem whose clock reaches zero is graded too, so correct code that was never submitted still gets its score. The timer callback in `interviews/interviews.socket.js` calls `gradeOnTimeout(state)` from this module, then `endSession(sessionId, 'timeout', { finalResults })`.
+
+`gradeOnTimeout` runs the same `grade` and `summarize` as Submit on `state.currentCode`, the code the server last received by telemetry, and records the run with `isSubmission: true`. It differs in three ways:
+
+- It holds the per-session run lock itself, so a Run or Submit sent while it grades gets `RUN_IN_PROGRESS`.
+- Untouched starter code is not graded: the problem ends without `finalResults` and still counts as no attempt.
+- If grading fails (for example, Docker is down) the error is logged and the problem ends as a plain `timeout` without `finalResults`.
 
 ---
 
@@ -691,7 +701,7 @@ One entry is `$push`ed to `sessions.allSubmissions`:
 
 It is written **directly**, not through the 5-second telemetry write buffer, because runs are infrequent and important. If the write fails, the error is logged and the run continues (LLD §10: in-memory state is the source of truth).
 
-On Submit, `endSession` also sets `status: 'submitted'`, `endTime` and `finalResults` on the session document.
+On Submit, `endSession` also sets `status: 'submitted'`, `endTime` and `finalResults` on the session document. A timeout does the same with `status: 'timeout'` (see [§5](#5-the-submit-flow)).
 
 ---
 
