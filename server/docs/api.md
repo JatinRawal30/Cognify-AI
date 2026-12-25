@@ -512,7 +512,7 @@ GET /api/sessions?page=2&limit=10
 | `items[]` | [`SessionListItem`](#sessionlistitem). Light: no code, no runs, no summary text. |
 | `total` | Number of sessions matching (all pages). Pages = `ceil(total / limit)`. |
 | `questionId` | **Populated** with `{ _id, title }`, or `null` if the question was deleted since |
-| `finalResults` | Only on `submitted` sessions whose grading finished |
+| `finalResults` | On `submitted` sessions whose grading finished, and on `timeout` sessions: the code in the editor is graded when the clock runs out. Missing when the starter code was never changed, or grading failed |
 | `interviewSummary.rating` | Missing until the evaluation is written (a few seconds after the end), and **never** for `interrupted` sessions. `interviewSummary` may be `{}`. |
 | `endTime` | Missing while `status` is `active` |
 
@@ -1111,7 +1111,7 @@ How to show each `status`:
 | `status` | Cause | Evaluation written? | Show |
 |---|---|---|---|
 | `submitted` | `submit-code` | yes | Go to the result page |
-| `timeout` | The clock reached 0 | yes | "Time's up", then the result page |
+| `timeout` | The clock reached 0. The server first grades the code in the editor with the hidden tests, so this arrives a few seconds after 0:00; `run-code` and `submit-code` get `RUN_IN_PROGRESS` meanwhile | yes | "Time's up", then the result page |
 | `abandoned` | `end-session` | yes | Result page (or home) |
 | `interrupted` | **The server restarted** mid-interview (deploy, crash recovery) | **no** | "The interview was stopped because the server restarted. Sorry about that." and offer to start a new one. Not the candidate's fault. |
 

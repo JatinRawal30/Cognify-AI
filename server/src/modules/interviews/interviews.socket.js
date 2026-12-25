@@ -3,6 +3,7 @@ import { NotFoundError } from '../../shared/errors/AppError.js';
 import { parseOrThrow } from '../../shared/middleware/validate.js';
 import { safe } from '../../shared/socket/safe.js';
 import { getQuestionById } from '../questions/index.js';
+import { gradeOnTimeout } from '../execution/index.js';
 import { startSession, endSession, getSessionState } from '../sessions/index.js';
 import {
     attachSession, createInterview, describeInterview, finishInterview,
@@ -24,7 +25,10 @@ async function launchProblem(io, interview, index) {
         onTick: (ms) => io.to(sessionId).emit('timer-sync', { remainingMs: ms }),
         onTimeout: async () => {
             try {
-                if (await endSession(sessionId, 'timeout')) io.to(sessionId).emit('session-ended', { sessionId, status: 'timeout' });
+                // the code in the editor is graded with the hidden tests, as if it had been submitted at the last second
+                const state = getSessionState(sessionId);
+                const finalResults = state?.status === 'active' ? await gradeOnTimeout(state) : undefined;
+                if (await endSession(sessionId, 'timeout', { finalResults })) io.to(sessionId).emit('session-ended', { sessionId, status: 'timeout' });
             } catch (err) {
                 console.error(`timeout for session ${sessionId} failed:`, err);
             }

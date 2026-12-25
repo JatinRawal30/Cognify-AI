@@ -49,6 +49,23 @@ function summarize(tests, result) {
     };
 }
 
+// Time ran out: grade what is in the editor like a submit, so correct code that was never submitted still counts.
+// Returns undefined when grading fails; the problem then ends as a plain timeout, without results.
+export async function gradeOnTimeout(state) {
+    const { sessionId, currentCode: code } = state;
+    if (code.trim() === (state.initialCode ?? '').trim()) return; // untouched starter code: nothing to grade
+    busy.add(sessionId); // Run and Submit are refused while this grades: the time is over
+    try {
+        const { tests, result } = await grade(state, code, { includeHidden: true });
+        await recordRun(state, { code, result, isSubmission: true });
+        return summarize(tests, result);
+    } catch (err) {
+        console.error(`could not grade session ${sessionId} at timeout:`, err.message);
+    } finally {
+        busy.delete(sessionId);
+    }
+}
+
 export function registerExecutionSocketHandlers(socket, io) {
     const userId = socket.data.user.id;
 

@@ -1,1 +1,1 @@
-export { registerExecutionSocketHandlers } from './execution.socket.js';
+export { registerExecutionSocketHandlers, gradeOnTimeout } from './execution.socket.js';
