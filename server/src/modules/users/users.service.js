@@ -17,6 +17,14 @@ export async function getSolvedQuestionIds(userId) {
     return user?.solvedQuestions ?? [];
 }
 
+export function getUserByEmail(email) {
+    return User.findOne({ email });
+}
+
+export function setPasswordHash(userId, passwordHash) {
+    return User.updateOne({ _id: userId }, { $set: { passwordHash } });
+}
+
 // login only
 export function getUserWithPasswordByEmail(email) {
     return User.findOne({ email: email.toLowerCase().trim() }).select('+passwordHash');
