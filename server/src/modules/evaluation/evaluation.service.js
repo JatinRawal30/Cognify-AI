@@ -34,11 +34,12 @@ export function fallbackSummary({ state, status, finalResults }) {
 
     const strengths = [];
     const weaknesses = [];
-    if (finalResults?.allPassed) strengths.push('Submitted a solution that passed every test, including hidden ones.');
+    if (finalResults?.allPassed) strengths.push('Wrote a solution that passed every test, including hidden ones.');
     else if (rate > 0) strengths.push(`Got part of the way: ${Math.round(rate * 100)}% of tests passing.`);
     if (!hints) strengths.push('Worked without needing unprompted hints.');
-    if (!finalResults) weaknesses.push(status === 'timeout' ? 'Ran out of time before submitting.' : 'Left the interview before submitting.');
-    else if (!finalResults.allPassed) weaknesses.push(`Hidden tests: ${finalResults.hiddenPassed}/${finalResults.hiddenTotal} passed.`);
+    if (status === 'timeout') weaknesses.push('Ran out of time before submitting.');
+    else if (!finalResults) weaknesses.push('Left the interview before submitting.');
+    if (finalResults && !finalResults.allPassed) weaknesses.push(`Hidden tests: ${finalResults.hiddenPassed}/${finalResults.hiddenTotal} passed.`);
     if (hints) weaknesses.push(`Needed ${plural(hints, 'unprompted hint')}.`);
     if (!strengths.length) strengths.push('Not enough activity to identify strengths.');
 

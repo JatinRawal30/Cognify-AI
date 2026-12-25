@@ -28,7 +28,9 @@ const fence = (tag, text) => `<${tag}>\n${String(text ?? '').replace(/<\/?\s*(co
 
 export function describeResults(status, finalResults, lastRun) {
     if (finalResults) {
-        return `Submitted. Public tests ${finalResults.publicPassed}/${finalResults.publicTotal}, hidden tests ${finalResults.hiddenPassed}/${finalResults.hiddenTotal}${finalResults.allPassed ? ' (all passed)' : ''}.`;
+        // on a timeout the server grades whatever was in the editor
+        const how = status === 'timeout' ? 'Ran out of time without submitting, so the code in the editor was graded as it stood.' : 'Submitted.';
+        return `${how} Public tests ${finalResults.publicPassed}/${finalResults.publicTotal}, hidden tests ${finalResults.hiddenPassed}/${finalResults.hiddenTotal}${finalResults.allPassed ? ' (all passed)' : ''}.`;
     }
     const ended = status === 'timeout' ? 'Ran out of time without submitting.' : 'Left the interview without submitting.';
     if (!lastRun) return `${ended} Never ran the code.`;
