@@ -561,7 +561,7 @@ Cognify-AI/
 - [ ] Unit tests for the detection heuristics and prompt guard
 - [x] Docker Compose for one-command local setup
 - [ ] Voice mode: talk through your approach out loud
-- [ ] Recruiter view: shareable interview reports with code replay
+- [ ] Recruiter view: shareable interview reports, building on the code replay
 - [ ] More problems and system-design rounds
 
 ---

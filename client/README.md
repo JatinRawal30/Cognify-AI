@@ -29,6 +29,7 @@ The server only accepts cookies from one origin, its `CORS_ORIGIN`. If the clien
 | `npm run preview` | Serve the built `dist/` locally |
 | `npm run lint` | ESLint |
 | `npm run check:telemetry` | Sanity checks for the telemetry maths (runs in CI) |
+| `npm run check:replay` | Sanity checks for the replay timeline (runs in CI) |
 | `npm run check:dashboard` | Sanity checks for the dashboard statistics |
 
 ## Pages
@@ -40,7 +41,7 @@ The server only accepts cookies from one origin, its `CORS_ORIGIN`. If the clien
 | `/forgot-password`, `/reset-password?token=…` | Ask for a reset link, choose a new password | |
 | `/dashboard` | Past interviews, ratings, start or resume an interview | yes |
 | `/interview` | The live interview: question, editor, console, interviewer chat | yes |
-| `/results/:interviewId` | Test results, runs and the interviewer's notes | yes |
+| `/results/:interviewId` | The interviewer's notes, and a replay of the code with the stuck timeline, runs and conversation | yes |
 
 Routes are in [`src/App.tsx`](src/App.tsx).
 

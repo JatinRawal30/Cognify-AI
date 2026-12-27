@@ -52,7 +52,7 @@ If you only want to try the app, use the one-command [Docker quick start](README
 
    ```bash
    (cd server && npm test)
-   (cd client && npm run lint && npm run build && npm run check:telemetry)
+   (cd client && npm run lint && npm run build && npm run check:telemetry && npm run check:replay)
    ```
 
    Two server tests run real code in Docker. They are skipped if Docker isn't running or you haven't pulled `python:3.12-alpine`.

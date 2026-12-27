@@ -422,6 +422,7 @@ erDiagram
 | `GET` | `/api/sessions` | The user's interviews, newest first (`?page=&limit=`) | 🔒 |
 | `GET` | `/api/sessions/:sessionId` | One interview with submissions and evaluation | 🔒 |
 | `GET` | `/api/chat/:sessionId` | Interviewer transcript for an interview | 🔒 |
+| `GET` | `/api/replay/:sessionId` | Code and stuck index every 30 s, for the replay | 🔒 |
 
 ### Socket.io
 
