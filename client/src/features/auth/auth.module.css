@@ -52,6 +52,8 @@
 .field input:focus-visible { border-color: var(--accent); outline-offset: 0; }
 /* a browser's autofill paints the field light; this keeps a filled-in field dark (an inset shadow is the only way to recolour it) */
 .field input:autofill { -webkit-text-fill-color: var(--text); box-shadow: 0 0 0 100px var(--bg) inset; caret-color: var(--text); }
+.forgot { justify-self: end; margin-top: -8px; font-size: 0.875rem; font-weight: 600; color: var(--text-dim); }
+.forgot:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 .hint { font-size: 0.8125rem; color: var(--text-faded); }
 
 .error {

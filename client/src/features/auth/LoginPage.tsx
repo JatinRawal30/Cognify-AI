@@ -31,11 +31,12 @@ export default function LoginPage() {
       title="Log in"
       lede="Your interviews and your notes are on your dashboard."
       note={<><h2>Ready when you are.</h2><p>Your ratings, your past interviews and what to work on next are waiting for you.</p></>}
-      footer={<>No account yet? <Link to="/register" viewTransition>Create one</Link>. <Link to="/forgot-password" viewTransition>Forgot your password?</Link></>}
+      footer={<>No account yet? <Link to="/register" viewTransition>Create one</Link></>}
     >
       <form className={s.form} onSubmit={handleSubmit}>
         <Field label="Email" name="email" type="email" autoComplete="email" required />
         <Field label="Password" name="password" type="password" autoComplete="current-password" required />
+        <Link className={s.forgot} to="/forgot-password" viewTransition>Forgot your password?</Link>
         {error && <p className={s.error} role="alert">{error}</p>}
         <button className={s.submit} disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
       </form>
