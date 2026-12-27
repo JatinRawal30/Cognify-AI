@@ -18,6 +18,7 @@ Everything a client needs to talk to the Cognify server: every REST endpoint, ev
    - [Interviews (history and results)](#44-interviews)
    - [Sessions (one problem each)](#45-sessions)
    - [Chat transcript](#46-chat-transcript)
+   - [Replay](#47-replay)
 5. [Socket.io API](#5-socketio-api)
    - [Connecting](#51-connecting)
    - [Event index](#52-event-index)
@@ -638,6 +639,32 @@ The interview conversation, oldest first, for the result page. Same visibility r
 
 - A candidate message and the interviewer's reply to it share the same `at` (the time of the reply).
 - **Not included:** guard refusals (rate limit, injection), and messages that got no reply because the interview ended first.
+
+**Errors:** `400 VALIDATION_FAILED`, `401`, `404 SESSION_NOT_FOUND`.
+
+---
+
+### 4.7 Replay
+
+#### 🔒 `GET /api/replay/:sessionId`
+
+The code and stuck index of one problem over time, oldest first: one entry per 30-second detection cycle. Same visibility rules as sessions.
+
+**Response `200`**
+```json
+[
+  { "at": 1763712030000, "code": "def two_sum(nums, target): ...", "stuckIndex": 0, "threshold": 70 }
+]
+```
+
+| Field | Notes |
+|---|---|
+| `at` | Epoch ms. Subtract the session's `startTime` to get the time into the problem. |
+| `stuckIndex` | 0-100. Always 0 in the first 90 seconds. |
+| `threshold` | The index at which the interviewer may step in, by difficulty |
+
+- **An empty array** means the snapshots expired (30 days), or the problem ended before the first cycle.
+- The LLM prompts saved with each snapshot are never returned.
 
 **Errors:** `400 VALIDATION_FAILED`, `401`, `404 SESSION_NOT_FOUND`.
 

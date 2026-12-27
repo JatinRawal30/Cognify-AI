@@ -107,6 +107,7 @@ export type InterviewSummary = {
 export type SessionDetail = Omit<SessionListItem, 'questionId' | 'interviewSummary'> & {
   problemIndex: number;
   questionId: { _id: string; title: string } | null;
+  initialCode?: string;
   allSubmissions: Submission[]; // oldest first
   interviewSummary?: InterviewSummary;
 };
@@ -117,6 +118,9 @@ export type ChatMessage = {
   trigger?: 'CANDIDATE_MESSAGE' | 'CODE_RUN' | 'PROACTIVE_GUIDANCE' | 'PASTE_DETECTED' | 'GUARD'; // interviewer messages only
   at: string; // ISO date
 };
+
+// GET /api/replay/:sessionId: one every 30 s while the problem was open, oldest first. Empty after 30 days.
+export type Snapshot = { at: number; code: string; stuckIndex: number; threshold: number | null };
 
 // the server's error body: { error, code?, details? }
 export class ApiError extends Error {

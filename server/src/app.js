@@ -7,6 +7,7 @@ import { authRoutes } from './modules/auth/index.js';
 import { questionsRoutes } from './modules/questions/index.js';
 import { sessionsRoutes } from './modules/sessions/index.js';
 import { chatRoutes } from './modules/interviewer/index.js';
+import { replayRoutes } from './modules/detection/index.js';
 import { interviewsRoutes } from './modules/interviews/index.js';
 
 const app = express();
@@ -26,6 +27,7 @@ app.use('/api/questions', questionsRoutes);
 app.use('/api/interviews', interviewsRoutes);
 app.use('/api/sessions', sessionsRoutes);
 app.use('/api/chat', chatRoutes);
+app.use('/api/replay', replayRoutes);
 
 app.use(errorHandler);
 

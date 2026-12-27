@@ -21,9 +21,9 @@ const defineTheme: BeforeMount = (monaco) => {
   });
 };
 
-type Props = { language: Language; value: string; onChange: (code: string) => void; onReady?: OnMount };
+type Props = { language: Language; value: string; onChange?: (code: string) => void; onReady?: OnMount; readOnly?: boolean };
 
-export function CodeEditor({ language, value, onChange, onReady }: Props) {
+export function CodeEditor({ language, value, onChange, onReady, readOnly = false }: Props) {
   const handleMount: OnMount = (editor, monaco) => {
     // Monaco measures character widths on start; if the web font arrives later the cursor drifts, so measure again
     document.fonts.ready.then(() => monaco.editor.remeasureFonts());
@@ -35,7 +35,7 @@ export function CodeEditor({ language, value, onChange, onReady }: Props) {
       height="100%"
       language={language} // our language names match Monaco's ids
       value={value}
-      onChange={(v) => onChange(v ?? '')}
+      onChange={(v) => onChange?.(v ?? '')}
       theme="cognify"
       beforeMount={defineTheme}
       onMount={handleMount}
@@ -49,6 +49,9 @@ export function CodeEditor({ language, value, onChange, onReady }: Props) {
         scrollBeyondLastLine: false,
         automaticLayout: true, // re-fit when the chat panel opens or closes
         padding: { top: 16 },
+        readOnly,
+        domReadOnly: readOnly,
+        scrollbar: { alwaysConsumeMouseWheel: !readOnly }, // a read-only editor sits in a scrolling page
       }}
     />
   );

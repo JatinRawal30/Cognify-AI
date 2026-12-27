@@ -1,42 +1,24 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Avatar } from '../../shared/Avatar';
-import { ApiError, type ChatMessage, type InterviewDetail, type InterviewStatus, type Rating, type SessionDetail, type SessionStatus, type Submission } from '../../shared/types';
-import { useAuth } from '../auth/auth.context';
-import { LANGUAGES, LEVEL_NAMES } from '../interview/names';
-import { interviewsApi, sessionsApi } from './sessions.api';
-import styles from './results.module.css';
 import { Logo } from '../../shared/Logo';
+import { ApiError, type InterviewDetail, type InterviewStatus, type SessionDetail, type SessionStatus } from '../../shared/types';
+import { useAuth } from '../auth/auth.context';
+import d from '../dashboard/dashboard.module.css';
+import { LevelPill, RatingBadge } from '../dashboard/pills';
+import { HomeFooter } from '../home/HomeFooter';
+import { LANGUAGES, LEVEL_NAMES } from '../interview/names';
+import { ProblemResults } from './ProblemResults';
+import { formatDuration } from './replay';
+import s from './results.module.css';
+import { interviewsApi } from './sessions.api';
 
 const POLL_MS = 3_000;
 const MAX_POLLS = 20; // about a minute; the evaluation usually takes 3-30 s
 
-const STATUS: Record<SessionStatus, string> = {
+const STATUS: Record<SessionStatus | InterviewStatus, string> = {
   active: 'In progress',
   submitted: 'Submitted',
-  timeout: 'Time ran out',
-  abandoned: 'Ended early',
-  interrupted: 'Stopped by a server problem',
-};
-
-const RATING_CLASS: Record<Rating, string> = {
-  'Strong Pass': styles.good,
-  Pass: styles.good,
-  Borderline: styles.warn,
-  Fail: styles.bad,
-};
-
-const VERDICT: Record<Submission['status'], string> = {
-  ok: '',
-  compile_error: 'Compile Error',
-  runtime_error: 'Runtime Error',
-  timeout: 'Time Limit Exceeded',
-  memory_limit: 'Memory Limit Exceeded',
-  output_limit: 'Output Limit Exceeded',
-};
-
-const INTERVIEW_STATUS: Record<InterviewStatus, string> = {
-  active: 'In progress',
   completed: 'Completed',
   timeout: 'Time ran out',
   abandoned: 'Ended early',
@@ -50,7 +32,6 @@ export default function ResultsPage() {
   const { interviewId = '' } = useParams();
   const { user } = useAuth();
   const [interview, setInterview] = useState<InterviewDetail | null>(null);
-  const [chats, setChats] = useState<Record<string, ChatMessage[]>>({}); // sessionId -> conversation
   const [error, setError] = useState('');
   const [gaveUp, setGaveUp] = useState(false); // an evaluation didn't arrive in time
 
@@ -58,7 +39,6 @@ export default function ResultsPage() {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let polls = 0;
-    const chatsAsked = new Set<string>();
 
     // keep asking until every problem's evaluation is there
     async function load() {
@@ -66,13 +46,6 @@ export default function ResultsPage() {
         const detail = await interviewsApi.get(interviewId);
         if (cancelled) return;
         setInterview(detail);
-        for (const p of detail.problems) {
-          if (chatsAsked.has(p.sessionId)) continue;
-          chatsAsked.add(p.sessionId);
-          sessionsApi.chat(p.sessionId)
-            .then((m) => !cancelled && setChats((prev) => ({ ...prev, [p.sessionId]: m })))
-            .catch(() => {});
-        }
         const waiting = detail.problems.some(awaitingEvaluation);
         if (waiting && ++polls < MAX_POLLS) timer = setTimeout(load, POLL_MS);
         else if (waiting) setGaveUp(true);
@@ -89,192 +62,91 @@ export default function ResultsPage() {
   }, [interviewId]);
 
   return (
-    <div className={styles.page}>
-      <header className={styles.topbar}>
-        <Link to="/dashboard" className={styles.brand}><Logo height={26} /></Link>
-        <div className={styles.topRight}>
-          <Link className={styles.button} to="/dashboard">← Dashboard</Link>
-          {user && (
-            <Link to="/dashboard" aria-label={`${user.name}, go to dashboard`} title={user.name}><Avatar name={user.name} /></Link>
-          )}
+    <div className={`${d.page} ${s.page}`} data-theme="room">
+      <div className={d.nav}>
+        <div className={`${d.wrap} ${d.navRow}`}>
+          <Link to="/dashboard" aria-label="Cognify, go to dashboard"><Logo height={32} /></Link>
+          <div className={d.navRight}>
+            <Link to="/dashboard" className={`${d.btn} ${d.btnText}`}>← Dashboard</Link>
+            {user && <span className={d.who}><Avatar name={user.name} /><span>{user.name}</span></span>}
+          </div>
         </div>
-      </header>
+      </div>
 
-      <main className={styles.content}>
+      <main className={d.wrap}>
         {error ? (
-          <p role="alert">{error} <Link to="/dashboard">Back to dashboard</Link></p>
+          <div className={`${d.card} ${d.message} ${s.alone}`} role="alert">
+            <p>{error}</p>
+            <Link to="/dashboard" className={`${d.btn} ${d.btnGhost}`}>Back to dashboard</Link>
+          </div>
         ) : !interview ? (
-          <p className={styles.faded}>Loading results…</p>
+          <div className={`${d.placeholder} ${d.phBlock} ${s.alone}`} role="status" aria-label="Loading results" />
         ) : (
-          <InterviewResults interview={interview} chats={chats} gaveUp={gaveUp} />
+          <InterviewResults key={interview.interviewId} interview={interview} gaveUp={gaveUp} />
         )}
       </main>
+
+      <HomeFooter />
     </div>
   );
 }
 
-function InterviewResults({ interview: i, chats, gaveUp }: { interview: InterviewDetail; chats: Record<string, ChatMessage[]>; gaveUp: boolean }) {
+function InterviewResults({ interview: i, gaveUp }: { interview: InterviewDetail; gaveUp: boolean }) {
+  const [selected, setSelected] = useState(0);
   const notReached = Array.from({ length: i.problemCount - i.problems.length }, (_, k) => i.problems.length + k);
+  const problem = i.problems[selected];
+
   return (
     <>
-      <h1 className={styles.title}>{LEVEL_NAMES[i.level]} interview</h1>
-      <p className={styles.meta}>
-        <span>{LANGUAGES[i.language]}</span>
-        <span>{INTERVIEW_STATUS[i.status]}</span>
-        <span>{new Date(i.startTime).toLocaleString()}</span>
-        {i.endTime && <span>{formatDuration(i.endTime - i.startTime)} of {formatDuration(i.timeLimit)}</span>}
-      </p>
-      <p className={styles.solved}>Solved {i.solvedCount} of {i.problemCount} problems</p>
+      <header className={s.head}>
+        <p className={d.kicker}>{LEVEL_NAMES[i.level]} interview · {LANGUAGES[i.language]} · {new Date(i.startTime).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</p>
+        {i.status === 'active' ? (
+          <h1 className={d.hello}>Interview in progress</h1>
+        ) : (
+          <h1 className={d.hello}>
+            You solved{' '}
+            <span className={d.stroke}>
+              {i.solvedCount} of {i.problemCount}.
+              <svg viewBox="0 0 200 18" preserveAspectRatio="none" aria-hidden="true"><path d="M4 12 C 50 5, 100 4, 140 8 S 185 13, 196 7" /></svg>
+            </span>
+          </h1>
+        )}
+        <p className={d.lede}>
+          {STATUS[i.status]}.{i.endTime && ` You used ${formatDuration(i.endTime - i.startTime)} of ${formatDuration(i.timeLimit)}.`}
+        </p>
+        {i.status === 'active' && <Link className={`${d.btn} ${d.btnGo} ${s.resume}`} to="/interview">Go back to it</Link>}
+      </header>
 
-      {i.status === 'active' && (
-        <section className={styles.verdict}>
-          <p>This interview is still running.</p>
-          <Link className={styles.button} to="/interview">Go back to it</Link>
-        </section>
-      )}
+      <ul className={s.problems} aria-label="Problems in this interview">
+        {i.problems.map((p, n) => (
+          <li key={p.sessionId}>
+            <button className={s.problem} aria-pressed={n === selected} onClick={() => setSelected(n)}>
+              <span className={s.problemTop}>
+                <span className={d.kicker}>Problem {n + 1}</span>
+                <LevelPill level={p.difficulty} />
+                {p.interviewSummary?.rating && <span className={s.problemRating}><RatingBadge rating={p.interviewSummary.rating} /></span>}
+              </span>
+              <span className={s.problemTitle}>{p.questionId?.title ?? 'Deleted question'}</span>
+              <span className={s.problemMeta}>
+                {STATUS[p.status]}
+                {p.endTime && ` · ${formatDuration(p.endTime - p.startTime)}`}
+                {p.finalResults && ` · ${p.finalResults.publicPassed + p.finalResults.hiddenPassed} / ${p.finalResults.publicTotal + p.finalResults.hiddenTotal} tests`}
+              </span>
+            </button>
+          </li>
+        ))}
+        {notReached.map((n) => (
+          <li key={n} className={`${s.problem} ${s.notReached}`}>
+            <span className={s.problemTop}><span className={d.kicker}>Problem {n + 1}</span></span>
+            <span className={s.problemTitle}>Not reached</span>
+            <span className={s.problemMeta}>The interview ended before this one started.</span>
+          </li>
+        ))}
+      </ul>
 
-      {i.problems.map((p) => (
-        <ProblemResults key={p.sessionId} session={p} chat={chats[p.sessionId] ?? []} gaveUp={gaveUp} />
-      ))}
-      {notReached.map((n) => (
-        <article key={n} className={styles.problem}>
-          <h2 className={styles.problemTitle}>Problem {n + 1}</h2>
-          <p className={styles.faded}>Not reached: the interview ended before this problem started.</p>
-        </article>
-      ))}
-
-      {/* the way out once you've read to the end */}
-      <p className={styles.back}><Link className={styles.button} to="/dashboard">← Back to dashboard</Link></p>
+      {problem && (problem.status === 'active'
+        ? <div className={`${d.card} ${d.message}`}><p>The evaluation and replay will be here once you finish this problem.</p></div>
+        : <ProblemResults key={problem.sessionId} session={problem} gaveUp={gaveUp} />)}
     </>
   );
-}
-
-function ProblemResults({ session: s, chat, gaveUp }: { session: SessionDetail; chat: ChatMessage[]; gaveUp: boolean }) {
-  const finalCode = s.allSubmissions.at(-1)?.code;
-
-  return (
-    <article className={styles.problem}>
-      <h2 className={styles.problemTitle}>Problem {s.problemIndex + 1}: {s.questionId?.title ?? 'Deleted question'}</h2>
-      <p className={styles.meta}>
-        <span className={`${styles.pill} ${styles[s.difficulty]}`}>{s.difficulty}</span>
-        <span>{STATUS[s.status]}</span>
-        {s.endTime && <span>{formatDuration(s.endTime - s.startTime)}</span>}
-      </p>
-
-      {s.status !== 'active' && <Verdict session={s} gaveUp={gaveUp} />}
-
-      {s.interviewSummary?.generatedAt && <Notes summary={s.interviewSummary} />}
-
-      <section className={styles.section}>
-        <h3 className={styles.heading}>Your final code</h3>
-        {finalCode
-          ? <pre className={styles.code}>{finalCode}</pre>
-          : <p className={styles.faded}>You didn't run or submit any code, so there is none to show.</p>}
-      </section>
-
-      {s.allSubmissions.length > 0 && (
-        <section className={styles.section}>
-          <h3 className={styles.heading}>Runs</h3>
-          <ol className={styles.runs}>
-            {s.allSubmissions.map((run) => <RunRow key={run.timestamp} run={run} startTime={s.startTime} />)}
-          </ol>
-        </section>
-      )}
-
-      <section className={styles.section}>
-        <h3 className={styles.heading}>Conversation</h3>
-        {chat.length === 0 ? (
-          <p className={styles.faded}>You and the interviewer didn't exchange any messages.</p>
-        ) : (
-          <div className={styles.chat}>
-            {chat.map((m, k) => (
-              <p key={k} className={`${styles.message} ${m.role === 'candidate' ? styles.mine : ''}`}>
-                <span className={styles.speaker}>{m.role === 'candidate' ? 'You' : 'Interviewer'}</span>
-                {m.text}
-              </p>
-            ))}
-          </div>
-        )}
-      </section>
-    </article>
-  );
-}
-
-function Verdict({ session: s, gaveUp }: { session: SessionDetail; gaveUp: boolean }) {
-  const summary = s.interviewSummary;
-  const f = s.finalResults;
-
-  let rating;
-  if (summary?.rating) rating = <span className={`${styles.rating} ${RATING_CLASS[summary.rating]}`}>{summary.rating}</span>;
-  else if (s.status === 'interrupted') rating = <span className={styles.rating}>Not evaluated</span>;
-  else if (gaveUp) rating = <span className={styles.rating}>Evaluation not available</span>;
-  else rating = <span className={`${styles.rating} ${styles.faded}`} role="status">Writing your evaluation…</span>;
-
-  return (
-    <section className={styles.verdict}>
-      {rating}
-      <p className={styles.tests}>
-        {f
-          ? `Passed ${f.publicPassed + f.hiddenPassed} of ${f.publicTotal + f.hiddenTotal} tests: ${f.publicPassed} of ${f.publicTotal} visible and ${f.hiddenPassed} of ${f.hiddenTotal} hidden.`
-          : 'No solution was submitted, so the hidden tests never ran.'}
-      </p>
-      {s.status === 'interrupted' && (
-        <p className={styles.faded}>A server problem stopped this interview, so it wasn't evaluated. This doesn't count against you.</p>
-      )}
-    </section>
-  );
-}
-
-function Notes({ summary }: { summary: NonNullable<SessionDetail['interviewSummary']> }) {
-  return (
-    <section className={styles.section}>
-      <h3 className={styles.heading}>Interviewer's notes</h3>
-      {summary.summary && <p className={styles.summary}>{summary.summary}</p>}
-      <div className={styles.lists}>
-        {summary.strengths.length > 0 && (
-          <div>
-            <h4 className={styles.subheading}>Went well</h4>
-            <ul>{summary.strengths.map((t) => <li key={t}>{t}</li>)}</ul>
-          </div>
-        )}
-        {summary.weaknesses.length > 0 && (
-          <div>
-            <h4 className={styles.subheading}>To work on</h4>
-            <ul>{summary.weaknesses.map((t) => <li key={t}>{t}</li>)}</ul>
-          </div>
-        )}
-      </div>
-      {summary.fallbackUsed && (
-        <p className={styles.faded}>The AI interviewer was unavailable, so these notes are based on your test results only.</p>
-      )}
-    </section>
-  );
-}
-
-function RunRow({ run, startTime }: { run: Submission; startTime: number }) {
-  const passed = run.testResults.filter((t) => t.passed).length;
-  const total = run.testResults.length;
-  const ok = run.status === 'ok' && passed === total;
-  const verdict = run.status !== 'ok' ? VERDICT[run.status] : ok ? 'Accepted' : 'Wrong Answer';
-
-  return (
-    <li className={styles.run}>
-      <span className={styles.runTime}>{formatClock(run.timestamp - startTime)}</span>
-      <span>{run.isSubmission ? 'Submit' : 'Run'}</span>
-      <span className={ok ? styles.good : styles.bad}>{verdict}</span>
-      {run.status === 'ok' && <span className={styles.faded}>{passed} / {total} tests</span>}
-    </li>
-  );
-}
-
-// 23 min 5 s
-function formatDuration(ms: number) {
-  const s = Math.round(ms / 1000);
-  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
-}
-
-// 12:05 into the interview
-function formatClock(ms: number) {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }

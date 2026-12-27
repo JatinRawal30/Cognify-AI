@@ -637,8 +637,9 @@ No REST endpoint accepts telemetry, and none returns the raw data. These read wh
 | `GET /api/sessions/:sessionId` | `sessions.controller.getById`, `getSessionDetail` | One problem with its runs and evaluation. `events`, `lineHistory` and `tabEvents` are left out. |
 | `GET /api/interviews/:interviewId` | `interviews.controller`, `getInterviewDetail` | An interview with each problem's detail, with the same three fields left out. |
 | `GET /api/chat/:sessionId` | `interviewer.controller`, `getTranscript` | The saved conversation, including hints with trigger `PROACTIVE_GUIDANCE`. |
+| `GET /api/replay/:sessionId` | `detection.controller.replay`, `getReplay` | The code, stuck index and threshold of every snapshot, for the results page's replay. The LLM prompts are left out. |
 
-No endpoint returns snapshots, the stuck trajectory, raw events or `rl_feedback`. They can be read only from the database.
+No endpoint returns raw events or `rl_feedback`. They can be read only from the database.
 
 ### Outbound calls
 
